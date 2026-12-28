@@ -8,7 +8,7 @@ local toolName = "TNS|LogBook Viewer|TNE"
   Stanley J. Stembera
 
   Color display version. Browses the CSV logbooks written to the SD card by
-  the DLGF3K and MOTOR scripts. Start it from the radio menu (Tools).
+  the KORS and MOTOR scripts. Start it from the radio menu (Tools).
   Needs /WIDGETS/FLTLIB/lib.lua for the altitude graph.
 
   Pages:

@@ -8,7 +8,7 @@ local toolName = "TNS|Prohlížeč letů|TNE"
   Stanley J. Stembera
 
   Česká verze pro barevná rádia. Prohlíží lety, které na SD kartu uložily
-  widgety DLGF3K a MOTOR. Spouští se z nabídky rádia (Tools / Nástroje).
+  widgety KORS a MOTOR. Spouští se z nabídky rádia (Tools / Nástroje).
   Pro graf potřebuje /WIDGETS/FLTLIB/lib.lua.
 
   Stránky:

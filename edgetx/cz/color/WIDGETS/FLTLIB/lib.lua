@@ -1,7 +1,7 @@
 --[[
 
   Shared code of the color display scripts: altitude graph, CSV logbook,
-  sensor helpers and widget layout. Loaded by the DLGF3K and MOTOR widgets
+  sensor helpers and widget layout. Loaded by the KORS and MOTOR widgets
   and by the LOGVIEW tool, it does nothing on its own.
 
   Stanley J. Stembera

@@ -5,7 +5,7 @@
   ============================
 
   Color display widget listing the times of the recorded flights, longest
-  first. Reads the global logBook filled by the DLGF3K / MOTOR widget, which
+  first. Reads the global logBook filled by the KORS / MOTOR widget, which
   has to be placed on some screen of the same model.
 
 --]]

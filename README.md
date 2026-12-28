@@ -2,10 +2,10 @@
 
 Telemetry scripts for flight tracking on RC transmitters. The repository has two main parts:
 
-| Platform          | Folder               | Models                                 |
-|-------------------|----------------------|----------------------------------------|
-| [EdgeTX](#edgetx) | [`edgetx/`](edgetx/) | DLG sailplanes, motor models, EDF jets |
-| [Ethos](#ethos)   | [`ethos/`](ethos/)   | DLG sailplanes, EDF jets               |
+| Platform          | Folder               | Models |
+|-------------------|----------------------|--------|
+| [EdgeTX](#edgetx) | [`edgetx/`](edgetx/) | DLG sailplanes, motor models, electric gliders, EDF jets |
+| [Ethos](#ethos)   | [`ethos/`](ethos/)   | DLG sailplanes, electric gliders, EDF jets |
 
 Both parts are organized the same way, by language and display:
 
@@ -19,6 +19,16 @@ ethos/
 ```
 
 The [CSV log format](#csv-log-format) is the same on both platforms.
+
+**KORS is the new name of the DLGF3K script.** `DLGF3K` stays in the repository for those who
+already use it. Both do the same, only the name differs, so install just one of them and
+prefer `KORS` on a new radio. When changing the code, edit both.
+
+- The recorded flights are shared: the log files have the same names and LOGVIEW shows them all.
+- The settings are not taken over. After changing from DLGF3K to KORS select the new script on
+  the model screen and set the switch again.
+- On Ethos the results widget is called *KORS results* in `KORS` and *DLG results* in `DLGF3K`.
+  With both folders installed the *Flight viewer* is in the menu twice.
 
 The screenshots below come from simulations with sample flights.
 
@@ -42,21 +52,22 @@ longer overlap the graph.
 The paths below are for the English version. For Czech take the same folders from
 `edgetx/cz/`, see [Czech version](#czech-version--česká-verze).
 
-`DLGF3K`, `MOTOR` and `RESULT` are telemetry screens and belong in
+`KORS`, `MOTOR` and `RESULT` are telemetry screens and belong in
 `SCRIPTS/TELEMETRY/`; `LOGVIEW` is a standalone tool for reviewing the recorded
-logbooks and belongs in `SCRIPTS/TOOLS/`.
+logbooks and belongs in `SCRIPTS/TOOLS/`. `KORSPM` is a mixer script with its own screen, see
+[Motor limiter](#korspm-motor-limiter-for-electric-gliders).
 
 ### Installation (monochrome radios)
 
 1. Copy desired scripts from the folder matching your radio (`edgetx/en/128x64/SCRIPTS/TELEMETRY/` or `edgetx/en/212x64/SCRIPTS/TELEMETRY/`) to `SCRIPTS/TELEMETRY/` on your radio's SD card.
 2. In EdgeTX, open the model settings, go to the **DISPLAY** page, set a screen to type **Script** and select the script.
-3. Optionally add `RESULT` as a second telemetry screen (for DLGF3K).
+3. Optionally add `RESULT` as a second telemetry screen (for KORS).
 4. Long-press **[ENT]** on the telemetry screen to configure the switch.
 5. For the logbook viewer, copy `LOGVIEW.LUA` from `SCRIPTS/TOOLS/` of the matching folder to `SCRIPTS/TOOLS/` on the SD card. It then appears in **Radio settings → Tools** as *LOGVIEW*; it can also be run straight from the SD browser (**Radio settings → SD card**, long press the file → **Execute**).
 
 ### Scripts
 
-#### DLGF3K.LUA — DLG Flight Telemetry
+#### KORS.LUA — DLG Flight Telemetry
 
 Real-time altitude graph with flight state tracking for DLG sailplanes.
 
@@ -100,7 +111,7 @@ Real-time altitude graph with flight state tracking for DLG sailplanes.
 
 | 128x64 | 212x64 |
 |---|---|
-| <img src="docs/img/dlgf3k-128x64.png" alt="DLGF3K during the glide on a 128x64 display" width="400"> | <img src="docs/img/dlgf3k-212x64.png" alt="DLGF3K during the glide on a 212x64 display" width="400"> |
+| <img src="docs/img/kors-128x64.png" alt="KORS during the glide on a 128x64 display" width="400"> | <img src="docs/img/kors-212x64.png" alt="KORS during the glide on a 212x64 display" width="400"> |
 
 `Flt` flight number, `Alt` altitude, `LnA` launch altitude, `Lap` glide time after the release,
 `Dur` flight duration, `max` maximum GPS speed, `RxB` receiver voltage. On 128x64 the large values
@@ -159,7 +170,7 @@ With a 3-position switch, the opposite position resets telemetry (flight counter
 
 #### RESULT.LUA — Flight Results
 
-Companion telemetry page that displays lap times of the recorded flights. Reads data from the `logBook` populated by DLGF3K.
+Companion telemetry page that displays lap times of the recorded flights. Reads data from the `logBook` populated by KORS.
 
 - **128x64:** 5 flights in a single column
 - **212x64:** 10 flights in two numbered columns
@@ -228,17 +239,20 @@ so in `edgetx/en/color/` the telemetry pages are **widgets**:
 
 | File                         | Purpose                                             |
 |------------------------------|-----------------------------------------------------|
-| `WIDGETS/DLGF3K/main.lua`    | DLG flight telemetry                                |
+| `WIDGETS/KORS/main.lua`      | DLG flight telemetry                                |
+| `WIDGETS/DLGF3K/main.lua`    | The same under its original name                     |
 | `WIDGETS/DLGTOUCH/main.lua`  | DLG flight telemetry controlled by touch gestures   |
 | `WIDGETS/MOTOR/main.lua`     | Motor model telemetry                               |
 | `WIDGETS/EDF/main.lua`       | EDF jets: consumed battery capacity (mAh)           |
+| `WIDGETS/KORSPM/main.lua`    | Electric gliders: screen of the motor limiter       |
+| `SCRIPTS/MIXES/KORSPM.lua`   | Electric gliders: the motor limiter itself          |
 | `WIDGETS/RESULT/main.lua`    | Flight times, longest first                         |
 | `WIDGETS/FLTLIB/lib.lua`     | Shared code, **required by all but RESULT**         |
 | `SCRIPTS/TOOLS/LOGVIEW.lua`  | Logbook viewer with touch control                   |
 
-| DLGF3K | MOTOR |
+| KORS | MOTOR |
 |---|---|
-| <img src="docs/img/dlgf3k-color.png" alt="DLGF3K during the glide on a color display" width="400"> | <img src="docs/img/motor-color.png" alt="MOTOR in flight on a color display" width="400"> |
+| <img src="docs/img/kors-color.png" alt="KORS during the glide on a color display" width="400"> | <img src="docs/img/motor-color.png" alt="MOTOR in flight on a color display" width="400"> |
 
 | RESULT | LOGVIEW |
 |---|---|
@@ -258,13 +272,13 @@ scripts, `AltGraph` has 160 samples. Differences:
 
 | Setting                      | Widget        | Default   | Description                           |
 |------------------------------|---------------|-----------|---------------------------------------|
-| Launch switch / Motor switch | DLGF3K, MOTOR | SC        | Switch starting the flight            |
-| Launch position              | DLGF3K        | DOWN      | Position that activates launch mode   |
+| Launch switch / Motor switch | KORS, MOTOR   | SC        | Switch starting the flight            |
+| Launch position              | KORS          | DOWN      | Position that activates launch mode   |
 | Motor on position            | MOTOR         | UP        | Position that starts the flight       |
-| Flight ends by               | DLGF3K        | Altimeter | Altimeter landing detection or Switch |
-| Save CSV log                 | DLGF3K, MOTOR | on        | Write flights to `/LOGS`              |
-| Sounds                       | DLGF3K, MOTOR | on        | Beep on state changes                 |
-| Demo switch                  | DLGF3K, MOTOR | none      | Switch simulating a flight, see below |
+| Flight ends by               | KORS          | Altimeter | Altimeter landing detection or Switch |
+| Save CSV log                 | KORS, MOTOR   | on        | Write flights to `/LOGS`              |
+| Sounds                       | KORS, MOTOR   | on        | Beep on state changes                 |
+| Demo switch                  | KORS, MOTOR   | none      | Switch simulating a flight, see below |
 
 UP and DOWN are the physical positions of the switch. The monochrome setup menu
 names them the other way round (its UP is EdgeTX value +100 %, switch down), the
@@ -275,7 +289,7 @@ opposite one also resets the displayed values and the flight counter.
 
 #### DLGTOUCH: launch by touch
 
-The same as DLGF3K, but launch mode is armed by a gesture instead of a switch. Both
+The same as KORS, but launch mode is armed by a gesture instead of a switch. Both
 widgets can be installed side by side; use only one of them per model. The radio
 passes touch to a widget only in **full screen** (long-press the widget and choose
 full screen; long-press **[RTN]** to leave).
@@ -295,7 +309,7 @@ full screen; long-press **[RTN]** to leave).
   counted in the flight time. If the altimeter has drifted and shows more than 1 m on
   the ground, end the flight with a swipe down.
 - With *Manually* only a swipe down (or the switch) ends the flight.
-- A launch switch may be set too, it then works as in DLGF3K. The default is none.
+- A launch switch may be set too, it then works as in KORS. The default is none.
 
 #### EDF: battery consumption
 
@@ -353,7 +367,7 @@ Demo mode lets you try the widgets on the radio without a model. Choose a free
 switch as *Demo switch* and flip it down; the title bar
 shows `DEMO` and simulated values replace the sensors.
 
-- **DLGF3K:** set the launch switch to the launch position. The glider starts 2 s
+- **KORS:** set the launch switch to the launch position. The glider starts 2 s
   later, climbs for 3 s to 45-60 m, releases from the hook (long beep) and glides for
   about 45 s. Return the launch switch after the release, the flight ends on landing.
   Repeat with the launch switch for another flight.
@@ -369,13 +383,102 @@ shows `DEMO` and simulated values replace the sensors.
 
 1. Copy the `WIDGETS` and `SCRIPTS` folders from `edgetx/en/color/` to the root of the SD card and restart the radio.
 2. Select the model and discover its telemetry sensors (Alt, RxBt, ...).
-3. Add a main view screen, preferably with a single full-size zone, and choose the `DLGF3K`, `DLGTOUCH`, `MOTOR` or `EDF` widget. Use only one of them per model.
+3. Add a main view screen, preferably with a single full-size zone, and choose the `KORS`, `DLGTOUCH`, `MOTOR` or `EDF` widget. Use only one of them per model.
 4. Long-press the widget and open its settings to choose the switch.
 5. Optionally place `RESULT` in another zone or screen of the same model.
 6. The logbook viewer is in the radio's **Tools** menu.
 
 **Viewer control:** wheel or tap selects, **[ENT]** or tap opens, swipe scrolls a
 page or steps through flights, **[RTN]** or a tap on the title bar goes back.
+
+### KORSPM: motor limiter for electric gliders
+
+Stops the motor when the **time limit** or the **altitude limit** is reached, whichever comes
+first, and does not let it start again until the limiter is reset on the ground. No device
+between the receiver and the speed controller is needed, only an altimeter or vario with telemetry.
+
+> **This is a first version, tested only in simulations, not yet on a radio or in flight.**
+> The script controls the motor. Make the first tests **without the propeller** and check
+> each point of the [test](#test-without-the-propeller) below.
+
+| Motor running | Glide |
+|---|---|
+| <img src="docs/img/korspm-motor-color.png" alt="KORSPM with the motor running on a color display" width="400"> | <img src="docs/img/korspm-glide-color.png" alt="KORSPM during the glide on a color display" width="400"> |
+| <img src="docs/img/korspm-128x64.png" alt="KORSPM with the motor running on a 128x64 display" width="400"> | <img src="docs/img/korspm-212x64.png" alt="KORSPM during the glide on a 212x64 display" width="400"> |
+
+It has two parts:
+
+| File | Purpose |
+|---|---|
+| `SCRIPTS/MIXES/KORSPM` | Mixer script that limits the motor, the same on all displays. It works even without the screen. |
+| `SCRIPTS/TELEMETRY/KORSPM.LUA` (monochrome) or `WIDGETS/KORSPM/main.lua` (color) | Screen like KORS: altitude graph, motor time left, start height, glide time, flight log |
+
+#### Setup
+
+1. Copy the files to the same folders on the SD card. A color radio also needs `WIDGETS/FLTLIB/lib.lua`. Restart the radio.
+2. The model must have the sensor `Alt` in metres. `VSpd` makes the altitude limit more accurate.
+3. On the model page **MIXER SCRIPTS** choose `KORSPM` and set its inputs:
+
+| Input       | Default | Description                                                        |
+|-------------|---------|--------------------------------------------------------------------|
+| Motor       |         | Throttle stick or motor switch. The motor is off at -100 %         |
+| Reset       |         | Reset switch, active at +100 %                                     |
+| Time s      | 30      | Time limit, 1 to 600 s                                             |
+| Height m    | 100     | Altitude limit above the place of the reset, 0 to 1000 m. 0 turns it off |
+| Lead 0.1s   | 5       | Telemetry delay in tenths of a second, see below                   |
+
+4. Delete all mixes of the motor channel and create **exactly these three**, in this order:
+
+| # | Source                     | Weight | Multiplex | Switch                              |
+|---|----------------------------|--------|-----------|-------------------------------------|
+| 1 | MAX                        | -100   | Add       | none                                |
+| 2 | output `Motor` of the script | 200  | Add       | none                                |
+| 3 | MAX                        | -100   | Replace   | position of the motor switch where the motor is off |
+
+   Line 1 keeps the motor off when the script is missing, fails or is being loaded. Line 3
+   stops the motor directly, without Lua. With a throttle stick use a logical switch that is
+   on when the stick is fully down, or a separate motor safety switch.
+5. Add the screen: type *Script* on the **DISPLAY** page of a monochrome radio, or the `KORSPM` widget on a color one.
+
+Do not use `KORS`, `DLGTOUCH` or `MOTOR` in the same model, they reset the altitude sensor.
+
+#### Use
+
+1. After power up the motor is locked. On the ground, with the motor off, hold the reset
+   switch for 2 s. The altitude is zeroed and the screen shows *READY*.
+2. Start the motor. The last 5 seconds beep, a long tone means that the motor was stopped.
+3. The motor may run **only once**. It is over also when the pilot turns it off before the limit.
+4. The start height is the highest altitude until 10 s after the motor stops. It is spoken and stays on the screen.
+5. The flight ends by itself after 3 s below 2 m, or by the reset switch. Hold the reset switch for the next start.
+
+- The limits are stored in each model, so every category can have its own. After a change of the
+  model the motor is locked and has to be reset again. A copied model takes the limits with it.
+- The limiter cannot be reset above 15 m, so not in flight.
+- When the altitude is missing for more than 2 s, the motor stops and cannot be started again in that flight.
+  With the altitude limit 0 only the time counts and telemetry is not needed.
+- The altitude arrives with a delay, so the script stops the motor earlier by *vertical speed × Lead*.
+  If the motor stops too high, increase *Lead*, if too low, decrease it.
+- The model still climbs after the motor stops, so the start height is above the limit.
+- Everything is computed in the radio. The model has no protection of its own, so set the
+  receiver failsafe to motor off.
+- On a color radio Lua is paused while a tool from the **Tools** menu runs. The limits then do not work, do
+  not open tools with the motor running.
+
+#### Test without the propeller
+
+1. Motor switch on right after power up: the motor must not run.
+2. Reset, motor on: it must stop at the time limit. Turning the switch off and on must not start it.
+3. Reset, motor on, turn the switch off: it must stop at once and not start again.
+4. Reset, motor on, turn off the telemetry (e.g. unplug the altimeter): it must stop in about 2 s.
+5. Set a limit of a few metres and carry the model up the stairs: it must stop at that altitude.
+6. Rename the script on the SD card and restart: the motor must not run.
+
+#### Logs
+
+- `/LOGS/<ModelName>-MotorLimit-YYYY-M-D.csv`: every start with the limits, the motor time,
+  what stopped the motor (`TIME`, `ALTITUDE`, `PILOT`, `LINK`, `SENSOR`) and the start height.
+- `/LOGS/<ModelName>-LogBook-...csv`: the flight with its graph for LOGVIEW, in the
+  [common format](#csv-log-format). `LaunchAltitude` is the start height, `Lap` the time since the motor stopped.
 
 ### Czech version / Česká verze
 
@@ -394,7 +497,7 @@ either language can overwrite the other on the SD card. Use only one of them at 
 
 ## Ethos
 
-DLGF3K, RESULT, LOGVIEW and EDF for FrSky radios with Ethos. All of them have a color display
+KORS, RESULT, LOGVIEW, EDF and KORSPM for FrSky radios with Ethos. All of them have a color display
 and the layout adapts to its size, so there is one variant in each language:
 
 | Folder            | Language |
@@ -402,15 +505,15 @@ and the layout adapts to its size, so there is one variant in each language:
 | `ethos/en/color/` | English  |
 | `ethos/cz/color/` | Czech    |
 
-The two differ only in the variable `language` in `DLGF3K/core.lua` and `EDF/edf.lua`. Stored settings and logs
+The two differ only in the variable `language` in `KORS/core.lua`, `DLGF3K/core.lua`, `KORSPM/core.lua` and `EDF/edf.lua`. Stored settings and logs
 are identical, so either language can overwrite the other. When changing the code, edit both.
 
 Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x320),
 **not yet on a real radio**. Older Ethos versions have not been tried.
 
-| DLGF3K | LOGVIEW, one flight |
+| KORS | LOGVIEW, one flight |
 |---|---|
-| <img src="docs/img/dlgf3k-ethos.png" alt="DLGF3K during the glide on Ethos" width="400"> | <img src="docs/img/logview-detail-ethos.png" alt="LOGVIEW, graph of one flight on Ethos" width="400"> |
+| <img src="docs/img/kors-ethos.png" alt="KORS during the glide on Ethos" width="400"> | <img src="docs/img/logview-detail-ethos.png" alt="LOGVIEW, graph of one flight on Ethos" width="400"> |
 
 | LOGVIEW, flights | EDF |
 |---|---|
@@ -418,14 +521,14 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 
 ### Installation (Ethos)
 
-1. Copy the folder `DLGF3K` or `EDF`, or both, from `ethos/en/color/scripts` to `scripts` on the radio, so that e.g. `scripts/DLGF3K/main.lua` exists, and restart the radio.
+1. Copy the folders you need (`KORS`, `EDF`, `KORSPM`) from `ethos/en/color/scripts` to `scripts` on the radio, so that e.g. `scripts/KORS/main.lua` exists, and restart the radio.
 2. Select the model and discover its telemetry sensors.
-3. In *Configure screens* add a screen, preferably with a single full-size widget, and choose `DLGF3K` or `EDF`.
+3. In *Configure screens* add a screen, preferably with a single full-size widget, and choose `KORS`, `EDF` or `KORSPM`. KORSPM needs [more setup](#korspm-motor-limiter-ethos).
 4. Tap the widget there to open its settings and choose the launch or motor switch.
-5. Optionally place `DLG results` in another widget of the same model.
+5. Optionally place `KORS results` in another widget of the same model.
 6. The viewer is in the *System* menu as *Flight viewer*.
 
-### DLGF3K settings (Ethos)
+### KORS settings (Ethos)
 
 | Setting         | Default   | Description                                                  |
 |-----------------|-----------|--------------------------------------------------------------|
@@ -437,7 +540,7 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 | Demo switch     | none      | Simulates a flight, see [Demo mode](#demo-mode)              |
 
 - Flights are tracked and logged even when another screen is displayed.
-- Several DLGF3K widgets of one model show the same flight and share the settings.
+- Several KORS widgets of one model show the same flight and share the settings.
 - When launch mode is activated the altitude sensor is reset to zero. If the sensor does
   not start from zero, turn on its auto offset in the radio.
 - The viewer lists the newest flights first. Buttons under the graph step through flights,
@@ -477,12 +580,48 @@ motor switch is on. Smaller widgets do not react to touch, use the settings ther
 - A value older than 5 s counts as lost: the last consumption stays on the screen with a warning.
 - Compare the shown value with the charger after the first flights. Do not rely on the alarm before that.
 
-**Česky:** zkopíruj složku `DLGF3K` nebo `EDF`, případně obě, z `ethos/cz/color/scripts`
+### KORSPM: motor limiter (Ethos)
+
+The same limiter as in [EdgeTX](#korspm-motor-limiter-for-electric-gliders), including its use,
+rules, tests and logs. Here it is a Lua *source* used in the mix of the motor channel.
+
+> **First version, tested only in the simulator.** Make the first tests **without the
+> propeller**, see the [test](#test-without-the-propeller).
+
+| Motor running | Glide |
+|---|---|
+| <img src="docs/img/korspm-motor-ethos.png" alt="KORSPM with the motor running on Ethos" width="400"> | <img src="docs/img/korspm-glide-ethos.png" alt="KORSPM during the glide on Ethos" width="400"> |
+
+1. Copy the folder `KORSPM` and restart the radio.
+2. In *Model → Lua* (second page) turn on *KORSPM* and set it:
+
+| Setting         | Default | Description                                                     |
+|-----------------|---------|-----------------------------------------------------------------|
+| Motor           | none    | Throttle stick or motor switch. The motor is off at -100 %      |
+| Reset switch    | none    | Switch position held for 2 s to reset the limiter               |
+| Time limit      | 30 s    | 1 to 600 s                                                      |
+| Altitude limit  | 100 m   | Above the place of the reset, 0 turns it off                    |
+| Telemetry delay | 0.5 s   | *Lead* in EdgeTX                                                |
+| Altitude sensor | none    | None: the FrSky vario or CRSF / ELRS altitude is found automatically |
+| Save CSV log    | on      | `/logs/<ModelName>-MotorLimit-YYYY-M-D.csv`                     |
+| Sounds          | on      | Beeps, vibration and spoken start height                        |
+
+3. Delete all mixes of the motor channel and create **exactly these two** *free* mixes, in this order:
+
+| # | Source                | Weight | Offset | Operation | Active condition                     |
+|---|-----------------------|--------|--------|-----------|--------------------------------------|
+| 1 | Lua: KORSPM           | 200 %  | -100 % | Add       | Always on                            |
+| 2 | Special: Minimum      | 100 %  | 0 %    | Replace   | position of the motor switch where the motor is off |
+
+4. Check in the channel monitor that the motor channel is at -100 % when locked and +100 % at full throttle.
+5. Optionally add the `KORSPM` widget to a screen. The limiter works without it.
+
+**Česky:** zkopíruj potřebné složky (`KORS`, `EDF`, `KORSPM`) z `ethos/cz/color/scripts`
 do složky `scripts` v rádiu a rádio restartuj. Prohlížeč letů je v menu *Systém*.
 
 ## CSV log format
 
-DLGF3K and MOTOR write the same CSV format on EdgeTX and Ethos:
+KORS, MOTOR and KORSPM write the same CSV format on EdgeTX and Ethos:
 
 ```
 Date,TakeOff,Land,FlightNo,LaunchAltitude,MaxAltitude,MaxSpeed,Duration,Lap,AltGraph

@@ -5,7 +5,7 @@
   ============================
 
   Widget pro barevná rádia s EdgeTX: graf výšky házedla, sám pozná vypuštění
-  i přistání. Česká verze. Dotyková varianta widgetu DLGF3K, na kartě
+  i přistání. Česká verze. Dotyková varianta widgetu KORS, na kartě
   mohou být obě. Vychází z DLGF3K.LUA (J.W.G. / filago, A.A. Costerus, Stanley J. Stembera).
 
   Widget otevři na celou obrazovku, jinde mu rádio dotyky nepředá:

@@ -5,7 +5,7 @@
   ============================
 
   Doplňková stránka telemetrie s časy letů, které zaznamenal skript
-  DLGF3K nebo MOTOR.
+  KORS nebo MOTOR.
 
   212x64 - dva sloupce, nejvýš 10 letů.
 

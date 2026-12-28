@@ -5,7 +5,7 @@
   ============================
 
   Companion telemetry page showing the recorded lap times of the last
-  flights, read from the global logBook populated by DLGF3K / MOTOR.
+  flights, read from the global logBook populated by KORS / MOTOR.
 
   212x64 - two columns, up to 10 entries.
 

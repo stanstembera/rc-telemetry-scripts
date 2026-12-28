@@ -5,7 +5,7 @@
   ============================
 
   Widget pro barevná rádia: časy letů od nejdelšího. Česká verze.
-  Na některé obrazovce stejného modelu musí být widget DLGF3K nebo MOTOR,
+  Na některé obrazovce stejného modelu musí být widget KORS nebo MOTOR,
   od něj se časy přebírají.
 
 --]]

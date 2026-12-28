@@ -5,7 +5,7 @@
   ============================
 
   Color display widget for EdgeTX, altitude vs time with DLG launch detection.
-  Touch version of the DLGF3K widget, both can be installed side by side.
+  Touch version of the KORS widget, both can be installed side by side.
   Based on DLGF3K.LUA (J.W.G. / filago, A.A. Costerus, Stanley J. Stembera).
 
   Open the widget in full screen, the radio sends touch only there:

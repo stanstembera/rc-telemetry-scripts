@@ -8,7 +8,7 @@
   Stanley J. Stembera
 
   Standalone LUA script for EdgeTX that browses the CSV logbooks
-  written to the SD card by DLGF3K.LUA and MOTOR.LUA.
+  written to the SD card by KORS.LUA and MOTOR.LUA.
 
   Start it from the radio menu (Radio settings -> Tools) or directly from
   the SD card browser (long press on the file -> Execute).

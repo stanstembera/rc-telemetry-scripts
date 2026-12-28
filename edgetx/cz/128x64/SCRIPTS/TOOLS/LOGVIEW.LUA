@@ -7,7 +7,7 @@
 
   Stanley J. Stembera
 
-  Prohlížeč letů, které na SD kartu uložily skripty DLGF3K a MOTOR.
+  Prohlížeč letů, které na SD kartu uložily skripty KORS a MOTOR.
   Spouští se z nabídky rádia (Tools / Nástroje).
 
   Česká verze. Texty na displeji jsou bez diakritiky, písmo černobílých
