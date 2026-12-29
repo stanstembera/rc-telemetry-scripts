@@ -30,6 +30,9 @@ prefer `KORS` on a new radio. When changing the code, edit both.
 - On Ethos the results widget is called *KORS results* in `KORS` and *DLG results* in `DLGF3K`.
   With both folders installed the *Flight viewer* is in the menu twice.
 
+**`MOTOR`, `EDF` and `DLGTOUCH` are experimental.** They stay in the repository for anyone who wants to try them and
+may still change.
+
 The screenshots below come from simulations with sample flights.
 
 ## EdgeTX
@@ -119,7 +122,7 @@ are the altitude and the lap, the duration is at the bottom.
 
 **Log files:** `/LOGS/<ModelName>-LogBook-YYYY-MM-DD.csv`
 
-#### MOTOR.LUA — Motor Model Telemetry
+#### MOTOR.LUA — Motor Model Telemetry (experimental)
 
 Real-time altitude graph with flight tracking for motor-powered models.
 
@@ -241,9 +244,9 @@ so in `edgetx/en/color/` the telemetry pages are **widgets**:
 |------------------------------|-----------------------------------------------------|
 | `WIDGETS/KORS/main.lua`      | DLG flight telemetry                                |
 | `WIDGETS/DLGF3K/main.lua`    | The same under its original name                     |
-| `WIDGETS/DLGTOUCH/main.lua`  | DLG flight telemetry controlled by touch gestures   |
-| `WIDGETS/MOTOR/main.lua`     | Motor model telemetry                               |
-| `WIDGETS/EDF/main.lua`       | EDF jets: consumed battery capacity (mAh)           |
+| `WIDGETS/DLGTOUCH/main.lua`  | DLG telemetry controlled by touch, experimental     |
+| `WIDGETS/MOTOR/main.lua`     | Motor model telemetry, experimental                 |
+| `WIDGETS/EDF/main.lua`       | EDF jets: consumed battery (mAh), experimental      |
 | `WIDGETS/KORSPM/main.lua`    | Electric gliders: screen of the motor limiter       |
 | `SCRIPTS/MIXES/KORSPM.lua`   | Electric gliders: the motor limiter itself          |
 | `SCRIPTS/TOOLS/KORSPMIX.lua` | Electric gliders: creates the motor mixes, optional |
@@ -288,7 +291,10 @@ defaults of both variants are the same physical position.
 MOTOR needs a 3-position switch: the middle position ends the flight, the
 opposite one also resets the displayed values and the flight counter.
 
-#### DLGTOUCH: launch by touch
+#### DLGTOUCH: launch by touch (experimental)
+
+> An experimental alternative to KORS, only for EdgeTX radios with a color touch display.
+> KORS with a launch switch is the recommended way.
 
 The same as KORS, but launch mode is armed by a gesture instead of a switch. Both
 widgets can be installed side by side; use only one of them per model. The radio
@@ -312,7 +318,7 @@ full screen; long-press **[RTN]** to leave).
 - With *Manually* only a swipe down (or the switch) ends the flight.
 - A launch switch may be set too, it then works as in KORS. The default is none.
 
-#### EDF: battery consumption
+#### EDF: battery consumption (experimental)
 
 The main value is the consumed capacity in mAh, with a battery bar, the remaining
 capacity and the estimated time to the reserve. The background turns orange at twice
@@ -562,9 +568,9 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 - The viewer lists the newest flights first. Buttons under the graph step through flights,
   **[RTN]** goes one page back.
 
-### EDF: battery consumption (Ethos)
+### EDF: battery consumption (Ethos, experimental)
 
-Works like the [EdgeTX version](#edf-battery-consumption): large consumed mAh, a battery bar
+Works like the [EdgeTX version](#edf-battery-consumption-experimental): large consumed mAh, a battery bar
 and the capacity left to the reserve, the estimated time to the reserve, yellow at twice the reserve and red at the reserve.
 
 | Reserve reached | Choice of the battery |
