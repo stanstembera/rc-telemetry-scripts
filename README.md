@@ -246,6 +246,7 @@ so in `edgetx/en/color/` the telemetry pages are **widgets**:
 | `WIDGETS/EDF/main.lua`       | EDF jets: consumed battery capacity (mAh)           |
 | `WIDGETS/KORSPM/main.lua`    | Electric gliders: screen of the motor limiter       |
 | `SCRIPTS/MIXES/KORSPM.lua`   | Electric gliders: the motor limiter itself          |
+| `SCRIPTS/TOOLS/KORSPMIX.lua` | Electric gliders: creates the motor mixes, optional |
 | `WIDGETS/RESULT/main.lua`    | Flight times, longest first                         |
 | `WIDGETS/FLTLIB/lib.lua`     | Shared code, **required by all but RESULT**         |
 | `SCRIPTS/TOOLS/LOGVIEW.lua`  | Logbook viewer with touch control                   |
@@ -406,12 +407,13 @@ between the receiver and the speed controller is needed, only an altimeter or va
 | <img src="docs/img/korspm-motor-color.png" alt="KORSPM with the motor running on a color display" width="400"> | <img src="docs/img/korspm-glide-color.png" alt="KORSPM during the glide on a color display" width="400"> |
 | <img src="docs/img/korspm-128x64.png" alt="KORSPM with the motor running on a 128x64 display" width="400"> | <img src="docs/img/korspm-212x64.png" alt="KORSPM during the glide on a 212x64 display" width="400"> |
 
-It has two parts:
+It has these parts:
 
 | File | Purpose |
 |---|---|
 | `SCRIPTS/MIXES/KORSPM` | Mixer script that limits the motor, the same on all displays. It works even without the screen. |
 | `SCRIPTS/TELEMETRY/KORSPM.LUA` (monochrome) or `WIDGETS/KORSPM/main.lua` (color) | Screen like KORS: altitude graph, motor time left, start height, glide time, flight log |
+| `SCRIPTS/TOOLS/KORSPMIX` (optional) | [Creates the mixes](#creating-the-mixes-by-a-tool-optional) of the motor channel instead of entering them by hand |
 
 #### Setup
 
@@ -464,6 +466,19 @@ Do not use `KORS`, `DLGTOUCH` or `MOTOR` in the same model, they reset the altit
 - On a color radio Lua is paused while a tool from the **Tools** menu runs. The limits then do not work, do
   not open tools with the motor running.
 
+#### Creating the mixes by a tool (optional)
+
+The three mixes can also be created by the tool *KORSPM motor mixes* from the **Tools** menu.
+Entering them by hand is the recommended way, because you then know what each line does.
+
+1. Use a copy of the model, turn the model off and set up `KORSPM` on the **MIXER SCRIPTS** page first.
+   Wait a few seconds so that the radio saves the model.
+2. Start the tool and choose the motor channel. **All mixes of this channel will be deleted**, the tool shows how many.
+3. Turn the motor off with its switch, the tool selects its position. It goes on only when the switch is in it.
+4. Confirm with *YES*, check the three lines on the mixer page and do the whole test below.
+
+The tool refuses to work when a receiver with telemetry is connected or `KORSPM` is not in the model.
+
 #### Test without the propeller
 
 1. Motor switch on right after power up: the motor must not run.
@@ -471,7 +486,8 @@ Do not use `KORS`, `DLGTOUCH` or `MOTOR` in the same model, they reset the altit
 3. Reset, motor on, turn the switch off: it must stop at once and not start again.
 4. Reset, motor on, turn off the telemetry (e.g. unplug the altimeter): it must stop in about 2 s.
 5. Set a limit of a few metres and carry the model up the stairs: it must stop at that altitude.
-6. Rename the script on the SD card and restart: the motor must not run.
+6. Move the script away from the radio and restart: the motor must not run. On EdgeTX move all `KORSPM` files
+   from `SCRIPTS/MIXES`, including the compiled `.luac`. On Ethos move the whole folder, renaming it is not enough.
 
 #### Logs
 
@@ -615,6 +631,17 @@ rules, tests and logs. Here it is a Lua *source* used in the mix of the motor ch
 
 4. Check in the channel monitor that the motor channel is at -100 % when locked and +100 % at full throttle.
 5. Optionally add the `KORSPM` widget to a screen. The limiter works without it.
+
+**Creating the mix by a button (optional).** Entering the two mixes by hand is the recommended way.
+The settings of KORSPM in *Model → Lua* also have the button *Motor mix (optional)*. Turn the model
+off, choose *Motor off position*, turn the motor switch off and press *Create*. Ethos does not let a
+script change the weight or operation of a mix, choose its channel or delete other mixes, therefore:
+
+- There is only **one** mix `Motor` with the same result as the two above: the source is *Special:
+  Minimum* and KORSPM is added twice as an offset, only while the motor switch is not in the off position.
+- It is created on the first free channel from CH5 up. In *Mixer* **delete the old mixes of the motor channel**
+  and then set the output of the mix `Motor` to it.
+- Then do the point 4 and the whole [test](#test-without-the-propeller).
 
 **Česky:** zkopíruj potřebné složky (`KORS`, `EDF`, `KORSPM`) z `ethos/cz/color/scripts`
 do složky `scripts` v rádiu a rádio restartuj. Prohlížeč letů je v menu *Systém*.

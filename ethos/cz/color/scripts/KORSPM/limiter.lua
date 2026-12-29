@@ -8,6 +8,7 @@
 --	     active condition: motor off position of the motor switch
 --	The source is 0 (motor off) to 1024 (full throttle). Without the script the first
 --	mix keeps the motor off, the second one works even if Lua does not run at all.
+--	The button "Create motor mix" makes one equivalent mix instead, see createMix().
 
 local core = ...
 
@@ -49,6 +50,20 @@ local czech = {
 	["Time limit"] = "Limit času",
 	["Altitude limit (0 = off)"] = "Limit výšky (0 = vyp)",
 	["Telemetry delay"] = "Zpoždění telemetrie",
+	["Motor off position"] = "Poloha motor vypnut",
+	["Motor mix (optional)"] = "Mix motoru (volitelné)",
+	["Create"] = "Vytvořit",
+	["Cancel"] = "Zrušit",
+	["Close"] = "Zavřít",
+	["Motor mix"] = "Mix motoru",
+	["Choose the motor off position."] = "Zvol polohu, ve které je motor vypnutý.",
+	["Turn the motor switch off."] = "Vypni přepínač motoru.",
+	["The mix could not be created."] = "Mix se nepodařilo vytvořit.",
+	["The mix has already been created."] = "Mix už je vytvořený.",
+	["The mix \"Motor\" will be created on the first free channel from CH5 up."] =
+		"Na prvním volném kanálu od CH5 vznikne mix \"Motor\".",
+	["Created. Now open Mixer, delete the old motor mixes and set the output of the mix \"Motor\" to the motor channel. Then test it without the propeller."] =
+		"Hotovo. Teď otevři Mixér, smaž staré mixy motoru a v mixu \"Motor\" nastav výstup na kanál motoru. Pak ho vyzkoušej bez vrtule.",
 	["MOTOR"] = "MOTOR",
 	["Start"] = "Start",
 	["Limit"] = "Limit",
@@ -316,6 +331,45 @@ local function done(source)
 	source:value(0)
 end
 
+--	Optional: Ethos lets a script create a mix, but not choose its channel, change
+--	its weight or operation or delete other mixes. So this is one mix that gives the
+--	same result as the two from the description above:
+--	  -100 % (Special "Minimum")
+--	  + 2 x KORSPM, only while the motor switch is not in the off position
+--	Without the script the offsets are 0 and the motor stays off.
+local offPosition = nil						-- not stored, needed only for the button
+local created = false
+
+local function message(text, buttons)
+	form.openDialog({ title = tr("Motor mix"), message = tr(text), options = TEXT_LEFT,
+		buttons = buttons or { { label = tr("Close"), action = function() return true end } } })
+end
+
+local function createMix()
+	local limited = system.getSource("KORSPM")
+	local minimum = { category = CATEGORY_SPECIAL, member = 2 }
+	local offset = { action = "offset", condition = offPosition, active = 0, inactive = limited }
+	if not limited or not pcall(model.createMix, "free",
+			{ name = "Motor", input = minimum, actions = { offset, offset } }) then
+		return message("The mix could not be created.")
+	end
+	model.dirty()
+	created = true
+	message("Created. Now open Mixer, delete the old motor mixes and set the output of the mix \"Motor\" to the motor channel. Then test it without the propeller.")
+end
+
+local function askMix()
+	if created then return message("The mix has already been created.") end
+	if not offPosition or offPosition:category() == CATEGORY_NONE or offPosition:category() == CATEGORY_ALWAYS_ON then
+		return message("Choose the motor off position.")
+	end
+	if not offPosition:state() then return message("Turn the motor switch off.") end
+	message("The mix \"Motor\" will be created on the first free channel from CH5 up.", {
+		{ label = tr("Create"), action = function() createMix() return true end },
+		{ label = tr("Cancel"), action = function() return true end }
+	})
+end
+
 local function configure(source)
 	local function field(label, add)
 		return add(form.addLine(tr(label)))
@@ -338,6 +392,14 @@ local function configure(source)
 	field("Altitude sensor", function(line) form.addSensorField(line, nil, get("altitude"), set("altitude")) end)
 	field("Save CSV log", function(line) form.addBooleanField(line, nil, get("saveLog"), set("saveLog")) end)
 	field("Sounds", function(line) form.addBooleanField(line, nil, get("sound"), set("sound")) end)
+
+	offPosition, created = nil, false
+	field("Motor off position", function(line)
+		form.addSwitchField(line, nil, function() return offPosition end, function(value) offPosition = value end)
+	end)
+	field("Motor mix (optional)", function(line)
+		form.addButton(line, nil, { text = tr("Create"), press = askMix })
+	end)
 end
 
 --	Always the same order, add new options at the end
