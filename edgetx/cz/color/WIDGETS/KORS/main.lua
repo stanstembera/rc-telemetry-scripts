@@ -4,8 +4,8 @@
   ===        K O R S         ===
   ============================
 
-  Widget pro barevná rádia s EdgeTX: graf výšky házedla, sám pozná vypuštění
-  i přistání. Česká verze. Vychází z DLGF3K.LUA (J.W.G. / filago, A.A. Costerus, Stanley J. Stembera).
+  Widget pro barevná rádia s EdgeTX: graf výšky větroně, reset podržením přepínače, sám pozná start
+  i přistání. Česká verze. Autor: Stanley J. Stembera, licence MIT.
 
   Potřebuje /WIDGETS/FLTLIB/lib.lua. Přepínač, poloha a způsob ukončení letu
   se volí v nastavení widgetu (podržet prst na widgetu).
@@ -19,6 +19,8 @@ local settings = {
 	yMaxInit = 40,		-- počáteční rozsah výšky v grafu (m)
 	xMaxInit = 30,		-- počáteční rozsah času v grafu (s)
 	tresholdAlt = 2,	-- výška, od které se let spustí a pod kterou skončí (m)
+	holdTime = 2,		-- jak dlouho se musí držet přepínač reset (s)
+	landTime = 3,		-- jak dlouho musí být model nízko, do letu se nepočítá (s)
 	lowRxBt = 5			-- varování na nízké napětí přijímače (V)
 }
 
@@ -41,8 +43,8 @@ local options = {
 }
 
 local labels = {
-	Switch		= "Startovací přepínač",
-	Position	= "Poloha pro start",
+	Switch		= "Přepínač reset",
+	Position	= "Poloha pro reset",
 	Stop		= "Konec letu určí",
 	SaveLog		= "Ukládat lety",
 	Sound		= "Zvuky",
@@ -81,6 +83,7 @@ local function newSession(key, demo)
 		number = 0,				-- launch counter
 		start = 0,				-- time at start of flight (s)
 		hook = 0,				-- time from start to hook release (s)
+		held = 0,				-- how much of the reset is held (%)
 		alt = 0, rxBt = 0, speed = 0
 	}
 	logBook = {}				-- shared with the RESULT widget
@@ -100,13 +103,20 @@ local function stopDemo()
 	logBook = flight.realResults
 	flight = flight.real
 	flight.options = options
+	flight.released = false				-- the press belonged to the demo
 end
 
 local function beep(length)
 	lib.beep(flight.options.Sound == 1, length)
 end
 
-local function readDemo(f, now)					-- the glider starts 2 s after launch mode is armed
+local function sayLaunch(f)						-- the spoken launch altitude
+	if f.options.Sound ~= 1 then return end
+	playTone(1500, 300, 100, 0)					-- without PLAY_NOW: the altitude is spoken after it, not under it
+	playNumber(math.floor(f.launchAlt + 0.5), UNIT_METERS or 0, 0)
+end
+
+local function readDemo(f, now)					-- the glider starts 2 s after the reset
 	if f.state == STATE_STOP then
 		f.demoLaunch = nil
 	elseif f.demoLaunch == nil then
@@ -117,6 +127,11 @@ local function readDemo(f, now)					-- the glider starts 2 s after launch mode i
 	f.alt = lib.demoGlider(t, f.demoNumber or 1)
 	f.rxBt = 5.1
 	f.speed = f.alt > 0 and (t < 3 and 90 - 20*t or 28 + 5*math.sin(t/3)) or 0
+end
+
+local function dataProblem(f)					-- why it can not be reset
+	if f.demo then return nil end
+	return f.altId == 0 and "V modelu není čidlo Alt" or getRSSI() == 0 and "Model neposílá výšku" or nil
 end
 
 local function tick()
@@ -145,24 +160,33 @@ local function tick()
 	end
 
 	if opt.Position == UP then switch = -switch end		-- EdgeTX: switch up is negative
-	local launchOn = switch > 0
-	local launchOff = switch < 0
+	local pressed = switch > 0
 
-	if f.state == STATE_STOP then
-		if launchOn then
-			resetFlight()
-			beep(250)
-			f.logError = false
-			f.state = STATE_READY
+	--	The switch acts once per press, not when it is already on after power up. A lever may stay on.
+	if not pressed then f.released, f.holdFrom = true, nil end
+	local press = pressed and f.released
+	f.held = 0
+
+	if f.state <= STATE_READY then
+		if press and dataProblem(f) == nil then	-- hold: zero the altitude and wait for the start
+			f.holdFrom = f.holdFrom or now
+			f.held = math.floor(math.min((now - f.holdFrom) / settings.holdTime, 1) * 100)
+			if f.held == 100 then
+				resetFlight()
+				beep(250)
+				f.logError = false
+				f.state = STATE_READY
+				f.readyFrom = now
+				f.released, f.held, f.demoLaunch = false, 0, nil
+			end
+		else
+			f.holdFrom = nil
 		end
-
-	elseif f.state == STATE_READY then
-		if launchOff then						-- launch mode ended without a flight
-			f.state = STATE_STOP
-		elseif f.alt > settings.tresholdAlt then	-- launch detected
+		if f.state == STATE_READY and f.alt > settings.tresholdAlt and now - f.readyFrom > 1 then	-- start detected, the sensor had time to zero
 			f.start = now
 			f.takeOff = getDateTime()
 			f.number = f.number + 1
+			f.low = nil
 			f.state = STATE_CLIMB
 			if not f.demo then
 				model.setTimer(0, { mode = 1 })	-- unlock lap timer
@@ -173,16 +197,27 @@ local function tick()
 		f.hook = now - f.start					-- altitude decreases: top of launch
 		f.launchAlt = f.maxAlt
 		f.state = STATE_GLIDE
-		beep(1000)
+		sayLaunch(f)
 
-	elseif launchOff and (opt.Stop == STOP_SW or f.alt < settings.tresholdAlt - 1) then	-- landing
-		f.state = STATE_STOP
-		beep(500)
-		if opt.SaveLog == 1 then
+	else
+		if opt.Stop == STOP_SW or f.alt >= settings.tresholdAlt - 1 then
+			f.low = nil
+		elseif f.low == nil then
+			f.low = now
 			f.landing = getDateTime()
-			f.logError = not lib.writeLog(f)
 		end
-		lib.addResult(f.lap)
+		if press or f.low and now - f.low >= settings.landTime then	-- landing: low for a while or a short press
+			f.duration = math.max((f.low or now) - f.start, 0)
+			if f.state == STATE_GLIDE then f.lap = math.max(f.duration - f.hook, 0) end
+			if f.low == nil then f.landing = getDateTime() end
+			f.released = false					-- the reset needs a new press
+			f.state = STATE_STOP
+			beep(500)
+			if opt.SaveLog == 1 then
+				f.logError = not lib.writeLog(f)
+			end
+			lib.addResult(f.lap)
+		end
 	end
 
 	if f.state >= STATE_CLIMB then
@@ -198,22 +233,39 @@ local function tick()
 	end
 end
 
+local function message(f)							-- what to do before the flight
+	if f.state >= STATE_CLIMB then return nil end
+	if f.held > 0 then return "Reset "..f.held.." %" end
+	if f.logError then return "LET NEULOŽEN" end
+	return dataProblem(f) or f.state == STATE_READY and "PŘIPRAVENO KE STARTU" or "Podrž přepínač reset"
+end
+
 local function draw(widget)
 	local f = flight
 	local dec = lib.decimalZero
 	local flying = f.state >= STATE_CLIMB
 	local lowRxBt = f.rxBt < settings.lowRxBt
 
+	local full = widget.zone.w >= 300 and widget.zone.h >= 150
+	local landed = f.state == STATE_STOP and f.duration > 0	-- the glide time blinks until the next reset
+
 	local rows = {
+		{ "Kluz", dec(f.lap).."s", landed },
+		{ "Let", dec(f.duration).."s" },
 		{ flying and "Výška" or "Max výška", dec(flying and f.alt or f.maxAlt).."m" },
-		{ "Vyhození", dec(f.launchAlt).."m" },
-		{ "Kluz", dec(f.lap).."s" },
-		{ "Let", dec(f.duration).."s" }
+		{ "Vyhození", dec(f.launchAlt).."m" }
 	}
+	if not full then								-- small zones show only the first value
+		if not landed then
+			rows[1] = rows[3]
+		elseif getTime() % 100 >= 60 then
+			rows[1][2] = ""
+		end
+	end
 	if f.gspdId ~= 0 then
 		rows[#rows+1] = { "Max km/h", dec(f.maxSpeed) }
 	end
-	rows[#rows+1] = { "Přijímač", dec(f.rxBt).."V", lowRxBt }
+	rows[#rows+1] = { "RxBt", dec(f.rxBt).."V", lowRxBt }
 
 	lib.drawFlight(widget.zone, {
 		title = model.getInfo().name,
@@ -223,9 +275,10 @@ local function draw(widget)
 		rows = rows,
 		brief = "Kluz "..dec(f.lap).."s  Vyh "..dec(f.launchAlt).."m  Rx "..dec(f.rxBt).."V",
 		graph = f.graph,
-		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil,
-		notice = f.logError and "LET NEULOŽEN" or nil
+		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil
 	})
+	local text = message(f)
+	if text then lib.drawBand(widget.zone, { { text } }) end
 end
 
 --  ================================

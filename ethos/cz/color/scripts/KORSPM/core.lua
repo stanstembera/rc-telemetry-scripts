@@ -34,6 +34,12 @@ local czech = {
 	["LOG NOT SAVED"] = "Let neuložen",
 	["Choose the launch switch"] = "Zvol startovací přepínač",
 	["No altitude sensor"] = "Chybí senzor výšky",
+	["No altitude from the model"] = "Model neposílá výšku",
+	["Ready to start"] = "Připraveno ke startu",
+	["Reset switch"] = "Přepínač reset",
+	["Choose the reset switch"] = "Zvol přepínač reset",
+	["Hold the reset switch"] = "Podrž přepínač reset",
+	["Reset by switch"] = "Reset přepínačem",
 	["RESULTS"] = "Výsledky",
 	["KORS results"] = "KORS výsledky",
 	["No flights yet"] = "Zatím žádné lety",
@@ -414,6 +420,38 @@ core.drawFlight = function(w, h, view)
 		lcd.font(SMALL)
 		lcd.color(view.notice and WARNING_COLOR or textColor())
 		lcd.drawText(5, h - smallH - 1, view.notice or view.brief)
+	end
+end
+
+local BAND_COLOR = lcd.RGB(200, 0, 0)
+local bandFonts = {}							-- from the largest
+for _, name in ipairs({ "FONT_L_BOLD", "FONT_L", "FONT_STD_BOLD", "FONT_S_BOLD", "FONT_XS" }) do
+	if _G[name] then bandFonts[#bandFonts+1] = _G[name] end
+end
+
+--	What the pilot has to know, in a red band across the middle of the graph. Tiny windows
+--	have only the first line, at the top. Draw it after drawFlight().
+--	lines: { { text, color }, ... }, the color is optional
+core.drawBand = function(w, h, lines)
+	lcd.font(SMALL)
+	local _, smallH = lcd.getTextSize("0")		-- the same layout as in drawFlight()
+	local tiny, full = h < 6*smallH or w < 150, w >= 300 and h >= 10*smallH
+	local bandW = full and w - core.panelWidth(w) or w
+	local pad = full and floor(smallH / 2) or 2
+	local total = 0
+	for _, line in ipairs(lines) do
+		line.h = fitFont(line[1], bandW - 8, tiny and smallH or h / 5, bandFonts) + 2*pad
+		total = total + line.h
+	end
+	local y = tiny and 0 or floor((h + (full and 1.5 or 0.5) * smallH - total) / 2)
+	for i, line in ipairs(lines) do
+		if tiny and i > 1 then return end
+		fitFont(line[1], bandW - 8, tiny and smallH or h / 5, bandFonts)
+		lcd.color(line[2] or BAND_COLOR)
+		lcd.drawFilledRectangle(0, y, bandW, line.h)
+		lcd.color(WHITE_COLOR)
+		lcd.drawText(floor(bandW / 2), y + pad, line[1], CENTERED)
+		y = y + line.h
 	end
 end
 

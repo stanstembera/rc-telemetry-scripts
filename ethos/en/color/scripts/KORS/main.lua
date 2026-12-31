@@ -5,7 +5,7 @@
   ============================
 
   FrSky Ethos version: KORS and RESULT widgets and the LOGVIEW tool.
-  Based on DLGF3K.LUA (J.W.G. / filago, A.A. Costerus, Stanley J. Stembera).
+  Author: Stanley J. Stembera, MIT licence.
 
   Copy the whole KORS folder to /scripts on the radio. The English and the
   Czech version differ only in the variable "language" in core.lua.

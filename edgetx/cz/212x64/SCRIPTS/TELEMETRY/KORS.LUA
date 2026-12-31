@@ -4,25 +4,16 @@
   ===        K O R S         ===
   ============================
 
-rev 2.1   06/15/2015
-	J.W.G.  (filago on RCGroups)
+  Telemetrie pro větroně kategorie KORS: graf výšky v čase, výška vypnutí,
+  doba letu a kluzu, zápis letů na SD kartu. Vysílač s černobílým displejem 212x64.
 
-rev 2.2 10/09/2016
-	A.A. Costerus
+  Reset podržením přepínače, start i přistání pozná skript sám.
+  Graf se zaplněnou osou času se zhustí a osa se prodlouží o třetinu,
+  osa výšky roste po 10 m. Skript nepotřebuje žádné další soubory.
 
-rev 2.3 11/21/2021
-  Stanley J. Stembera
+  Texty na displeji jsou bez diakritiky, písmo těchto vysílačů ji nemá.
 
-  Graf výšky v čase pro házedla (DLG), sám pozná vypuštění i přistání.
-  Osa času se po zaplnění sama zvětší o 33 %.
-  Osa výšky se po překročení maxima sama zvětší o 5 m.
-
-  Graf vychází ze staršího skriptu. Skript nepotřebuje žádné další soubory.
-
-  Česká verze. Texty na displeji jsou bez diakritiky, písmo černobílých
-  rádií ji nemá.
-
-  212x64
+  Autor: Stanley J. Stembera, licence MIT
 
 --]]
 
@@ -30,16 +21,15 @@ rev 2.3 11/21/2021
 --	  uživatelské nastavení
 --  ================================
 local settings = {
-	yMaxInit = 40,		-- počáteční rozsah výšky v grafu (m)
-	xMaxInit = 30,		-- počáteční rozsah času v grafu (s)
-	tresholdAlt = 2,	-- výška, od které se let spustí a pod kterou skončí (m)
+	altRange = 40,		-- výška, na kterou stačí prázdný graf (m)
+	timeRange = 30,		-- čas, na který stačí prázdný graf (s)
+	startAlt = 2,		-- let začíná nad touto výškou, přistání je o 1 m níž (m)
+	holdTime = 2,		-- jak dlouho se musí držet přepínač reset (s)
+	landTime = 3,		-- jak dlouho musí být model nízko, do letu se nepočítá (s)
 	saveLog = true,		-- true = ukládat lety na SD kartu, false = neukládat
 	audioState = true	-- true = pípnout při změně stavu
 }
 
---  ================================
---	  hardware variables / switch
---  ================================
 local hardware = {
 	launchSwitch = "sc",	-- výchozí přepínač (SA, SB, SC, SD ...), změní se v nastavení na rádiu
 }
@@ -57,50 +47,30 @@ local hasGps = sensorExists("GSpd")
 
 local field = {
 	altId = safeGetFieldId("Alt"),
-	vspdId = safeGetFieldId("VSpd"),
 	rxBtId = safeGetFieldId("RxBt"),
 	gspdId = safeGetFieldId("GSpd"),
 	launchSwitchId = safeGetFieldId(hardware.launchSwitch)
 }
 
-local display = {
-	gLeft	= 14,				-- starting column of graph
-	gWidth	= 128,				-- width of graph data area, and array size
-	gRight	= 142,				-- ending column of graph
-	pSep	= 144,				-- vertical separator between graph and info panel
-	pLabel	= 146,				-- x of info panel labels (SMLSIZE)
-	pValue	= 163,				-- x of info panel values (MIDSIZE)
-	alts = {},					-- storage for graphed altitude values
-	index,						-- array index position
-	xMax,						-- X-axis max value (sec)
-	xScale,						-- X-axis marker interval (m)
-	xSpeed,						-- X-axis speed (pixels/second)
-	y,							-- temp use for calculating Y coordinate
-	yMax,						-- Y-axis max value (m)
-	yScale						-- Y-axis marker interval (sec)
-}
+local GRAPH_LEFT, GRAPH_WIDTH = 14, 128	-- frame of the graph, one column holds one sample
+local GRID = {10, 20, 40, 80, 160, 320}	-- distances of the altitude lines (m)
+local EMPTY = -10						-- a column without a sample in the logbook
+local PANEL, LABEL, NUMBER = 144, 146, 163	-- columns of the info panel
 
-local value = {
-	time = {
-		start = 0,				-- time at start of flight
-		hook = 0,				-- time at hook release
-		duration,				-- duration of each flight
-		lap,					-- lap time
-		current,				-- current time
-		takeOff,				-- take off date
-		landing					-- landing date
-	},
-	alt = {
-		launch	= 0,			-- top of launch
-		max,					-- maximum altitude during flight
-		current 				-- current altitude
-	},
-	lnchnr = 0,					-- launch counter
-	swSR,						-- start / reset switch value from Tx (<0 is UP for launch mode)
-	rxBt,						-- Rx battery voltage value
-	state = 0,					-- program state : 0=init/stop, 1=ready, 2=launch climb, 3=gliding
-	gSpd = 0,					-- current GPS speed (km/h)
-	gSpdMax = 0					-- maximum GPS speed during flight (km/h)
+local IDLE, READY, CLIMB, GLIDE = 0, 1, 2, 3
+
+local graph = { alts = {}, count = 0 }	-- samples, the range is in top (m), grid (m) and time (s)
+
+local flight = {
+	phase = IDLE,
+	number = 0,					-- flights since the script was loaded
+	alt = 0,					-- current altitude (m)
+	speed = 0,					-- current GPS speed (km/h)
+	rxBt = 0,					-- receiver voltage (V)
+	held = 0,					-- how much of the reset is held (%)
+	armed = false				-- the reset switch was off since its last action
+	-- of one flight: start, released, low (s), takeOff, landing (dates),
+	-- launchAlt, maxAlt (m), maxSpeed (km/h), duration, glide (s)
 }
 
 logBook = {}				-- share flight results with logbook script (global for RESULT.LUA)
@@ -159,8 +129,8 @@ end
 
 local writeLog = function()
 	local leadZero = function(number) return string.format("%02d", number) end
-	local takeOff = value.time.takeOff
-	local landing = value.time.landing
+	local takeOff = flight.takeOff
+	local landing = flight.landing
   	local fileName = "/LOGS/"..model.getInfo().name.."-LogBook-"..takeOff.year.."-"..takeOff.mon.."-"..takeOff.day..".csv"
   	local file = io.open(fileName, "r")
 	local newFile = true
@@ -177,17 +147,17 @@ local writeLog = function()
 	local date = takeOff.year.."-"..leadZero(takeOff.mon).."-"..leadZero(takeOff.day)
 	local takeOff = leadZero(takeOff.hour)..":"..leadZero(takeOff.min)..":"..leadZero(takeOff.sec)
 	local land = leadZero(landing.hour)..":"..leadZero(landing.min)..":"..leadZero(landing.sec)
-	local flightNumber = value.lnchnr
-	local launchAltitude = decimalZero(value.alt.launch)
-	local maxAltitude = decimalZero(value.alt.max)
-	local maxSpeed = decimalZero(value.gSpdMax)
-	local duration = decimalZero(value.time.duration)
-	local lap = decimalZero(value.time.lap)
-	local altGraph = ""
-	for i = 1, #display.alts do
-		if i > 1 then altGraph = altGraph .. "_" end
-		altGraph = altGraph .. round(display.alts[i], 2)
+	local flightNumber = flight.number
+	local launchAltitude = decimalZero(flight.launchAlt)
+	local maxAltitude = decimalZero(flight.maxAlt)
+	local maxSpeed = decimalZero(flight.maxSpeed)
+	local duration = decimalZero(flight.duration)
+	local lap = decimalZero(flight.glide)
+	local samples = {}
+	for column = 1, GRAPH_WIDTH do
+		samples[column] = round(graph.alts[column] or EMPTY, 2)
 	end
+	local altGraph = table.concat(samples, "_")
 
 	io.write(file, date..","..takeOff..","..land..","..flightNumber..","..launchAltitude..","..maxAltitude..","..maxSpeed..","..duration..","..lap..","..altGraph.."\r\n")
   	io.close(file)
@@ -199,126 +169,95 @@ local beep = function(length)
 	end
 end
 
-local displayValues = function()
-	local altitude = value.alt.max
-	local rxBtBlink = MIDSIZE
+local dataProblem = function()							-- why it can not be reset
+	return field.altId == 0 and "Chybi cidlo Alt" or getRSSI() == 0 and "Nechodi vyska" or nil
+end
 
-	if value.state > 1 then														-- if in a flight state
-		value.time.duration = value.time.current - value.time.start				-- calculate the flight duration (sec)
-		if value.state == 3 then
-			value.time.lap = value.time.current - value.time.start - value.time.hook
-		end
-		value.alt.max = math.max(value.alt.current, value.alt.max)				-- update maximum altitude
-		if hasGps then
-			value.gSpdMax = math.max(value.gSpd, value.gSpdMax)				-- update maximum GPS speed
-		end
-		altitude = value.alt.current
-  	end
+local sayLaunch = function()							-- the spoken launch altitude
+	if not settings.audioState then return end
+	playTone(1500, 300, 100, 0)							-- without PLAY_NOW: the altitude is spoken after it, not under it
+	playNumber(math.floor(flight.launchAlt + 0.5), UNIT_METERS or 0, 0)
+end
 
-	if value.state == 2 then									-- if state is "launch climb"
-		value.alt.launch = value.alt.current					-- update launch altitude with current alt
+--  ================================
+--	  altitude graph
+--  ================================
+local function fitAltitude(alt)							-- whole tens of metres, at most six lines
+	graph.top = math.max(graph.top, math.ceil(alt / 10) * 10)
+	graph.grid = GRID[#GRID]
+	for i = #GRID, 1, -1 do
+		if graph.top <= 6 * GRID[i] then graph.grid = GRID[i] end
 	end
+end
 
-	if value.rxBt < 5 then
-		rxBtBlink = MIDSIZE+BLINK
+local function condense()								-- three quarters of the columns stay, spread evenly
+	local kept = GRAPH_WIDTH * 3 // 4
+	for column = 1, GRAPH_WIDTH do
+		graph.alts[column] = column <= kept and graph.alts[(4 * column - 1) // 3] or nil
 	end
+	graph.count = kept
+	graph.time = graph.time / 3 * 4
+end
 
-	lcd.drawLine(display.pSep, 0, display.pSep, 63, SOLID, 0)			-- separate graph from info panel
+local function addSample()								-- the next column is due after its share of the time
+	fitAltitude(flight.alt)
+	if flight.duration * GRAPH_WIDTH <= (graph.count + 1) * graph.time then return end
+	graph.count = graph.count + 1
+	graph.alts[graph.count] = flight.alt
+	if graph.count == GRAPH_WIDTH then condense() end
+end
 
-	lcd.drawText(display.pLabel, 3, "Let", SMLSIZE)
-	lcd.drawNumber(display.pValue, 0, value.lnchnr, MIDSIZE+INVERS)
+local function rowOf(alt)
+	return 64 - 64 * alt / graph.top
+end
 
-	lcd.drawText(display.pLabel, 16, "Vys", SMLSIZE)
-	lcd.drawText(display.pValue, 13, decimalZero(altitude).."m", MIDSIZE)
+local function drawGraph()
+	for alt = graph.grid, graph.top, graph.grid do
+		local row = rowOf(alt)
+		if row > 5 then lcd.drawNumber(0, math.floor(row) - 3, alt, SMLSIZE) end
+		if row > 2 then lcd.drawLine(GRAPH_LEFT + 1, math.floor(row), GRAPH_LEFT + GRAPH_WIDTH, math.floor(row), DOTTED, 0) end
+	end
+	for column = 1, graph.count do
+		local row = math.floor(rowOf(graph.alts[column]))
+		if row < 63 then lcd.drawLine(GRAPH_LEFT + column, row, GRAPH_LEFT + column, 62, SOLID, 0) end
+	end
+end
 
-	lcd.drawText(display.pLabel, 29, "Vyh", SMLSIZE)
-	lcd.drawText(display.pValue, 26, decimalZero(value.alt.launch).."m", MIDSIZE)
+--  ================================
+--	  values and messages
+--  ================================
+local function drawMessage()							-- what to do before the flight, in a dark band across the graph
+	if flight.phase >= CLIMB then return end
+	local text = flight.held > 0 and "Reset "..flight.held.."%" or dataProblem() or flight.phase == READY and "PRIPRAVENO KE STARTU" or "Podrz reset"
+	local hint = flight.phase == IDLE
+	local x, y = GRAPH_LEFT + GRAPH_WIDTH // 2 + 1, 24
+	lcd.drawFilledRectangle(GRAPH_LEFT, y, GRAPH_WIDTH + 2, hint and 20 or 11, FORCE)
+	lcd.drawText(x, y + 2, text, SMLSIZE + INVERS + CENTER)
+	if hint then lcd.drawText(x, y + 11, "Podrz ENTER: nastaveni", SMLSIZE + INVERS + CENTER) end
+end
 
-	lcd.drawText(display.pLabel, 42, "Klz", SMLSIZE)
-	lcd.drawText(display.pValue, 39, decimalZero(value.time.lap).."s", MIDSIZE)
+local function drawValues()
+	local alt = decimalZero(flight.phase >= CLIMB and flight.alt or flight.maxAlt).."m"
+	local glide = decimalZero(flight.glide).."s"
+	local glideStyle = MIDSIZE + (flight.phase == IDLE and flight.duration > 0 and BLINK or 0)	-- blinks until the next reset
+	local rxStyle = MIDSIZE + (flight.rxBt < 5 and BLINK or 0)
 
-	lcd.drawText(display.pLabel, 55, "RxB", SMLSIZE)
-	lcd.drawText(display.pValue, 52, decimalZero(value.rxBt).."V", rxBtBlink)
+	lcd.drawLine(PANEL, 0, PANEL, 63, SOLID, 0)
+	lcd.drawText(LABEL, 3, "Let", SMLSIZE)
+	lcd.drawNumber(NUMBER, 0, flight.number, MIDSIZE + INVERS)
+	lcd.drawText(LABEL, 16, "Klz", SMLSIZE)
+	lcd.drawText(NUMBER, 13, glide, glideStyle)
+	lcd.drawText(LABEL, 29, "Vys", SMLSIZE)
+	lcd.drawText(NUMBER, 26, alt, MIDSIZE)
+	lcd.drawText(LABEL, 42, "Vyh", SMLSIZE)
+	lcd.drawText(NUMBER, 39, decimalZero(flight.launchAlt).."m", MIDSIZE)
+	lcd.drawText(LABEL, 55, "RxB", SMLSIZE)
+	lcd.drawText(NUMBER, 52, decimalZero(flight.rxBt).."V", rxStyle)
 
-	-- status bar overlaid on the bottom of the graph, INVERS so it stays readable over filled bars
-	lcd.drawText(15, 57, "Doba:"..decimalZero(value.time.duration).."s", SMLSIZE+INVERS)
+	-- over the bottom of the graph, inverted to stay readable on the columns
+	lcd.drawText(15, 57, "Doba:"..decimalZero(flight.duration).."s", SMLSIZE + INVERS)
 	if hasGps then
-		lcd.drawText(80, 57, "max:"..decimalZero(value.gSpdMax).."km/h", SMLSIZE+INVERS)
-	end
-
-	if value.state == 0 then
-		lcd.drawText(28, 38, "Podrz ENTER: nastaveni", SMLSIZE+INVERS)
-	end
-end
-
-local rescaleX = function()
-	if display.index > display.gWidth  then		-- if graph is full,
-
-		local j = 1						-- temporary index number for compacted array
-		for i = 1, display.gWidth do					-- compact the array, skipping every 4th point
-			if i % 4 ~= 0 then				-- if not every 4th point
-				display.alts[j] = display.alts[i]			-- copy to compacted array
-				j = j + 1					-- increment j
-			end
-		end
-
-		for i= j, display.gWidth do					-- reset the "empty" data at the end so it doesn't plot
-			display.alts[i] = -10
-		end
-
-		display.index = j						-- set index to first "empty" location
-		display.xMax = display.xMax * 4/3					-- new graph max time (sec)
-		display.xSpeed = display.gWidth/display.xMax					-- new graph speed (pixels/sec)
-
-		-- check the scale marker count, and adjust if needed
-		display.xScale = 10						-- start with marker interval = 10 seconds
-		while display.xMax/display.xScale > 7 do				-- as long as there would be more than 7 of them
-			display.xScale = display.xScale + 10				-- increase the marker interval by 10 seconds
-		end
-	end
-end
-
-local rescaleY = function()
-	if value.state > 1 and value.alt.current > display.yMax then	--  if "in flight" and altitude reaches top of graph
-		display.yMax = display.yMax+10							-- add 10 m to top of graph
-
-		-- check the scale marker count, and adjust if needed
-		display.yScale = 10						-- start with marker interval = 10 m
-		while display.yMax/display.yScale > 6 do				-- as long as there would be more than 6 of them
-			display.yScale = display.yScale*2				-- double the marker interval
-		end
-	end
-end
-
-local displayAltitudeData = function()
-	value.time.current = getTime()/100							-- get current time (seconds since radio started)
-
-	if value.state > 1 and value.time.current > (value.time.start + display.index/display.xSpeed) then 			-- if "in flight" AND enough time has elapsed,
-		display.alts[display.index] = value.alt.current						-- add current altitude to array
-		display.index = display.index + 1							-- increment the index
-	end
-end
-
-local drawGraph = function()
-	for i = 1, display.gWidth do
-		if display.alts[i] > -10 then
-			local y = 64*(display.alts[i]-display.yMax)/(0-display.yMax)					-- calculate Y coordinate for graph point
-			if y < 63 then								-- don't draw if below graph, because grey point overwrites bottom line.
-				lcd.drawLine(display.gLeft+i, y, display.gLeft+i, 62, SOLID, 0)	--  draw grey line down from altitude
-			end
-		end
-	end
-end
-
-local drawStaticElements = function()
-	for i = display.yScale, display.yMax, display.yScale do						-- create Y-axis scale
-		local y = 64*(i-display.yMax)/(0-display.yMax)				-- calculate y coordinates
-		if y-3 > 2 then							-- if number will fit on screen
-			lcd.drawNumber(0, y-3, i, SMLSIZE)			-- draw graph scale number
-		end
-		if y > 2 then							-- if horizonal line is below top of graph
-			lcd.drawLine(display.gLeft+1, y, display.gRight, y, DOTTED, 0)	-- draw horizontal line
-		end
+		lcd.drawText(80, 57, "max:"..decimalZero(flight.maxSpeed).."km/h", SMLSIZE + INVERS)
 	end
 end
 
@@ -356,7 +295,7 @@ local positions = {"up", "down"}
 local posLabels = { up = "DOLU", down = "NAHORU" }	-- skutečná poloha páčky, EdgeTX hodnota "up" (+100 %) je páčka dole
 local stopLabels = { alt = "VYSKA", sw = "PREPINAC" }
 local positionIndex = 1					-- 1=up, 2=down
-local launchPosition = "up"				-- which switch position activates launch ("up"=swSR>0, "down"=swSR<0)
+local launchPosition = "up"				-- which switch position resets ("up"=swSR>0, "down"=swSR<0)
 local stopModes = {"alt", "sw"}
 local stopModeIndex = 1					-- 1=alt, 2=sw
 local stopMode = "alt"					-- "alt"=altimeter landing detection, "sw"=manual switch stop
@@ -435,7 +374,7 @@ local function drawSetup()
 	local name = string.upper(switches[switchIndex].name)
 	lcd.drawText(110, 18, name, MIDSIZE+swStyle)
 
-	lcd.drawText(46, 34, "Start:", SMLSIZE)
+	lcd.drawText(46, 34, "Reset:", SMLSIZE)
 	local posLabel = posLabels[positions[positionIndex]]
 	lcd.drawText(110, 32, posLabel, MIDSIZE+posStyle)
 
@@ -449,31 +388,101 @@ end
 
 loadConfig()
 
---  ==============
---	  initialize
---  ==============
-local function init()			-- intialize values
-	for i = 1, display.gWidth do
-		display.alts[i] = -10			-- set altitude array values to be below the visible graph range
-	end
-	display.xMax = settings.xMaxInit				-- set X-axis max value (sec)
-	display.xSpeed = display.gWidth/display.xMax		-- set X-axis speed (pixels/second)
-	display.xScale = 5					-- set X-axis marker interval (s)
-	display.yMax = settings.yMaxInit				-- set Y-axis max value (m)
-	display.yScale = 10					-- set Y-axis marker interval (sec)
-	display.index = 1					-- set initial array position
-	value.alt.launch = 0					-- reset flight launch altitude
-	value.alt.max = 0					-- reset flight max altitude
-	value.time.duration = 0					-- reset flight duration
-	value.time.lap = 0					-- reset lap time
-	value.gSpdMax = 0					-- reset max GPS speed
-  	resetBaro()					-- reset barometric sensor
+--  ================================
+--	  flight
+--  ================================
+local function clearFlight()							-- prepared for the next start
+	graph.alts, graph.count, graph.time, graph.top = {}, 0, settings.timeRange, settings.altRange
+	fitAltitude(0)
+	flight.launchAlt, flight.maxAlt, flight.maxSpeed = 0, 0, 0
+	flight.duration, flight.glide = 0, 0
+	resetBaro()
 end
 
---  =======
---	  run
---  =======
-local function run(event)				-- this function will run until it is stopped
+local function takeOff(now)
+	flight.phase, flight.number = CLIMB, flight.number + 1
+	flight.start, flight.low = now, nil
+	flight.takeOff = getDateTime()
+	flight.launchAlt, flight.maxAlt, flight.maxSpeed = flight.alt, flight.alt, flight.speed
+	graph.alts[1], graph.count = flight.alt, 1
+	model.setTimer(0, {mode=1})							-- the timer of the model runs with the flight
+end
+
+local function land(now)								-- the time spent low is not counted
+	local finish = flight.low or now
+	if flight.low == nil then flight.landing = getDateTime() end
+	flight.duration = math.max(finish - flight.start, 0)
+	if flight.phase == GLIDE then flight.glide = math.max(finish - flight.released, 0) end
+	flight.phase, flight.armed = IDLE, false			-- the reset needs a new press
+	beep(500)
+	if settings.saveLog then writeLog() end
+	logBook[flight.number] = flight.glide
+	quickSort(logBook, 1, #logBook)
+end
+
+local function waitForStart(pressed, now)				-- hold the switch: zero the altitude, then the model may start
+	if not pressed or dataProblem() then
+		flight.holdFrom = nil
+	else
+		flight.holdFrom = flight.holdFrom or now
+		flight.held = math.floor(math.min((now - flight.holdFrom) / settings.holdTime, 1) * 100)
+		if flight.held == 100 then
+			clearFlight()
+			beep(250)
+			flight.phase, flight.readyFrom = READY, now
+			flight.armed, flight.held = false, 0
+		end
+	end
+	if flight.phase == READY and now - flight.readyFrom > 1 and flight.alt > settings.startAlt then	-- the sensor had time to zero
+		takeOff(now)
+	end
+end
+
+local function followFlight(pressed, now)
+	flight.duration = now - flight.start
+	flight.maxSpeed = math.max(flight.maxSpeed, flight.speed)
+
+	local sinks = flight.alt < flight.maxAlt			-- the first drop is the release from the line
+	flight.maxAlt = math.max(flight.maxAlt, flight.alt)
+	if flight.phase == CLIMB then
+		flight.launchAlt = flight.maxAlt
+		if sinks and flight.alt > 2 * settings.startAlt then
+			flight.phase, flight.released = GLIDE, now
+			sayLaunch()
+		end
+	else
+		flight.glide = now - flight.released
+	end
+
+	if stopMode == "sw" or flight.alt >= settings.startAlt - 1 then
+		flight.low = nil
+	elseif flight.low == nil then
+		flight.low, flight.landing = now, getDateTime()
+	end
+	if pressed or flight.low and now - flight.low >= settings.landTime then
+		land(now)
+	else
+		addSample()
+	end
+end
+
+local function readSensors()
+	flight.alt = getValue(field.altId)
+	flight.rxBt = getValue(field.rxBtId)
+	flight.speed = hasGps and getValue(field.gspdId) or 0
+end
+
+local function resetPressed()							-- once per press, not when it is already on after power up, a lever may stay on
+	local position = getValue(field.launchSwitchId)
+	local on = launchPosition == "up" and position > 0 or launchPosition == "down" and position < 0
+	if not on then flight.armed, flight.holdFrom = true, nil end
+	return on and flight.armed
+end
+
+--  ================================
+--	  screen
+--  ================================
+local function run(event)
 
 	-- setup mode handling
 	if setupMode then
@@ -502,6 +511,7 @@ local function run(event)				-- this function will run until it is stopped
 				launchPosition = positions[positionIndex]
 				stopMode = stopModes[stopModeIndex]
 				saveConfig()
+				flight.armed = false
 				beep(200)
 				setupStep = 1
 				setupMode = false
@@ -518,66 +528,28 @@ local function run(event)				-- this function will run until it is stopped
 	end
 
 	-- long-press ENTER to open setup (only in idle state)
-	if event == EVT_ENT_LONG and value.state == 0 then
+	if event == EVT_ENT_LONG and flight.phase < CLIMB then
 		setupMode = true
 		killEvents(EVT_ENT)
 		drawSetup()
 		return 0
 	end
 
-	lcd.clear()						-- clear the display
-
-	value.swSR = getValue(field.launchSwitchId)				-- get value of launch switch (Tx launch mode)
-	value.alt.current = getValue(field.altId)				-- get current altitude from vario (m)
-	local vspd = getValue(field.vspdId)						-- get current vertical speed (m/s)
-	value.rxBt = getValue(field.rxBtId)						-- get current RxBt voltage
-	if hasGps then
-		value.gSpd = getValue(field.gspdId)					-- get current GPS speed (km/h)
+	local now = getTime() / 100
+	readSensors()
+	local pressed = resetPressed()
+	flight.held = 0
+	if flight.phase < CLIMB then
+		waitForStart(pressed, now)
+	else
+		followFlight(pressed, now)
 	end
 
---  ----------------------------------
---	  change program state
---  ----------------------------------
-
-	local launchOn = (launchPosition == "up" and value.swSR > 0) or (launchPosition == "down" and value.swSR < 0)
-	local launchOff = (launchPosition == "up" and value.swSR < 0) or (launchPosition == "down" and value.swSR > 0)
-
-	if value.state == 0 and launchOn then					-- if launch switch was moved to launch mode from "init/stop" state
-		init()								-- reset graph data & scale
-		beep(250)
-		value.state = 1						-- change state to "ready"
-		elseif value.state == 1 and launchOff then				-- if launch mode is ended without a flight
-			value.state = 0						-- change state to "stop"
-		elseif value.state == 1 and value.alt.current > settings.tresholdAlt then			-- if launch detected in "ready" state
-			value.time.start = getTime()/100				-- set flight start time (seconds)
-			value.time.takeOff = getDateTime()
-			display.alts[1] = value.alt.current					-- set first altitude point
-			display.index = 2						-- set index for 2nd alt point
-			value.state = 2						-- change state to "launch climb"
-			value.lnchnr = value.lnchnr + 1					-- increment the launch number
-			model.setTimer(0,{mode=1})			-- unlock lap timer
-		elseif value.state == 2 and value.alt.current < value.alt.max and value.alt.current > 2*settings.tresholdAlt then			-- if in "launch climb" and altitude decreases
-			value.time.hook = value.time.current - value.time.start				-- set release hook time
-			value.alt.launch = value.alt.max					-- set launch altitude
-			value.state = 3						-- set state = "gliding"
-			beep(1000)
-		elseif value.state > 1 and ((stopMode == "alt" and value.alt.current < settings.tresholdAlt-1 and launchOff) or (stopMode == "sw" and launchOff)) then	-- landing detection
-			value.state = 0						-- change state to "stop"
-			beep(500)
-			if settings.saveLog then
-				value.time.landing = getDateTime()
-				writeLog() -- landing, write to SD
-			end
-			logBook[value.lnchnr] = value.time.lap
-			quickSort(logBook, 1, #logBook)
-	end
-
-	rescaleY()
-	drawStaticElements()
-	displayAltitudeData()
+	lcd.clear()
 	drawGraph()
-	rescaleX()
-	displayValues()
+	drawValues()
+	drawMessage()
+	return 0
 end
 
-return { init=init, run=run }
+return { init = clearFlight, run = run }

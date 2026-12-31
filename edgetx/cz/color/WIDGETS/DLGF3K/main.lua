@@ -198,6 +198,14 @@ local function tick()
 	end
 end
 
+local function message(f)							-- what to do before the flight
+	if f.state >= STATE_CLIMB then return nil end
+	if f.logError then return "LET NEULOŽEN" end
+	if not f.demo and f.altId == 0 then return "V modelu není čidlo Alt" end
+	if not f.demo and getRSSI() == 0 then return "Model neposílá výšku" end
+	return f.state == STATE_READY and "PŘIPRAVENO KE STARTU" or "RESET PŘEPÍNAČEM"
+end
+
 local function draw(widget)
 	local f = flight
 	local dec = lib.decimalZero
@@ -223,9 +231,10 @@ local function draw(widget)
 		rows = rows,
 		brief = "Kluz "..dec(f.lap).."s  Vyh "..dec(f.launchAlt).."m  Rx "..dec(f.rxBt).."V",
 		graph = f.graph,
-		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil,
-		notice = f.logError and "LET NEULOŽEN" or nil
+		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil
 	})
+	local text = message(f)
+	if text then lib.drawBand(widget.zone, { { text } }) end
 end
 
 --  ================================

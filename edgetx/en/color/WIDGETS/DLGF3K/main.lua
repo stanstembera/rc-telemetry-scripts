@@ -198,6 +198,14 @@ local function tick()
 	end
 end
 
+local function message(f)							-- what to do before the flight
+	if f.state >= STATE_CLIMB then return nil end
+	if f.logError then return "LOG NOT SAVED" end
+	if not f.demo and f.altId == 0 then return "No Alt sensor in the model" end
+	if not f.demo and getRSSI() == 0 then return "No altitude from the model" end
+	return f.state == STATE_READY and "READY TO START" or "RESET BY SWITCH"
+end
+
 local function draw(widget)
 	local f = flight
 	local dec = lib.decimalZero
@@ -223,9 +231,10 @@ local function draw(widget)
 		rows = rows,
 		brief = "Lap "..dec(f.lap).."s  Ln "..dec(f.launchAlt).."m  Rx "..dec(f.rxBt).."V",
 		graph = f.graph,
-		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil,
-		notice = f.logError and "LOG NOT SAVED" or nil
+		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil
 	})
+	local text = message(f)
+	if text then lib.drawBand(widget.zone, { { text } }) end
 end
 
 --  ================================

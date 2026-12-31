@@ -197,6 +197,21 @@ local beep = function(length)
 	end
 end
 
+local displayMessage = function()						-- what to do before the flight, in a dark band across the graph
+	if value.state > 1 then return end
+	local text = value.state == 1 and "READY TO START" or "RESET BY SWITCH"
+	if field.altId == 0 then
+		text = "No Alt sensor"
+	elseif getRSSI() == 0 then
+		text = "No altitude data"
+	end
+	local hint = value.state == 0
+	local x, y = display.gLeft + display.gWidth // 2 + 1, 24
+	lcd.drawFilledRectangle(display.gLeft, y, display.gWidth + 2, hint and 20 or 11, FORCE)
+	lcd.drawText(x, y + 2, text, SMLSIZE + INVERS + CENTER)
+	if hint then lcd.drawText(x, y + 11, "[ ENTER long ] setup", SMLSIZE + INVERS + CENTER) end
+end
+
 local displayValues = function()
 	local altitude = value.alt.max
 	local rxBtBlink = MIDSIZE
@@ -244,9 +259,7 @@ local displayValues = function()
 		lcd.drawText(80, 57, "max:"..decimalZero(value.gSpdMax).."km/h", SMLSIZE+INVERS)
 	end
 
-	if value.state == 0 then
-		lcd.drawText(28, 38, "[ ENTER long ] setup", SMLSIZE+INVERS)
-	end
+	displayMessage()
 end
 
 local rescaleX = function()

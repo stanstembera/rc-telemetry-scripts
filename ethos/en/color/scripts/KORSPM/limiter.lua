@@ -16,7 +16,8 @@ local core = ...
 --	  variables for user to adjust
 --  ================================
 local settings = {
-	lostTime = 2,			-- the motor is stopped when the altitude is missing for this time (s)
+	lostTime = 2,			-- the altitude is lost after this time, then only the time limit stops the motor (s)
+	silentTime = 10,		-- with a good link the last altitude is valid this long, slow telemetry sends it only every few seconds (s)
 	holdTime = 2,			-- how long the reset switch must be held (s)
 	resetMaxAlt = 15,		-- no reset above this altitude, so not in flight (m)
 	heightTime = 10,		-- the start height is the maximum until this time after the motor stops (s)
@@ -24,7 +25,7 @@ local settings = {
 }
 
 local LOCKED, READY, RUNNING, DONE = 0, 1, 2, 3						-- states
-local BY_TIME, BY_ALT, BY_PILOT, BY_LOST, BY_ERROR = 1, 2, 3, 4, 5	-- why the motor stopped
+local BY_TIME, BY_ALT, BY_PILOT, BY_LOST, BY_ERROR = 1, 2, 3, 4, 5	-- why the motor stopped, BY_LOST: time limit without altitude
 local NO_SENSOR, NO_DATA, THROTTLE, TOO_HIGH, NO_MOTOR, NO_RESET = 1, 2, 3, 4, 5, 6	-- why it can not be reset or started
 local reasonNames = { "TIME", "ALTITUDE", "PILOT", "LINK", "ERROR" }
 
@@ -37,6 +38,8 @@ local floor, max, min = math.floor, math.max, math.min
 --	Sensors are found by their ids: FrSky, then CRSF / ELRS
 local altQueries = { { appIdStart = 0x0100, appIdEnd = 0x010F }, { crsfId = 0x09, subId = 0 }, { name = "Altitude" } }
 local vspdQueries = { { appIdStart = 0x0110, appIdEnd = 0x011F }, { crsfId = 0x07, subId = 0 }, { name = "VSpeed" } }
+
+local linkQuery = { appIdStart = 0xF101, appIdEnd = 0xF101 }	-- RSSI: a model is connected
 
 local limiter = { settings = settings }		-- shown by the widget
 local options, data, p						-- settings of the model, shown values, private state
@@ -65,19 +68,25 @@ local czech = {
 	["Created. Now open Mixer, delete the old motor mixes and set the output of the mix \"Motor\" to the motor channel. Then test it without the propeller."] =
 		"Hotovo. Teď otevři Mixér, smaž staré mixy motoru a v mixu \"Motor\" nastav výstup na kanál motoru. Pak ho vyzkoušej bez vrtule.",
 	["MOTOR"] = "MOTOR",
-	["Start"] = "Start",
+	["Motor cut-off"] = "Výška vypnutí",
+	["Cut-off"] = "Vypnutí",
 	["Limit"] = "Limit",
 	["Stopped: time limit"] = "Vypnuto: limit času",
 	["Stopped: altitude limit"] = "Vypnuto: limit výšky",
 	["Stopped by the pilot"] = "Vypnul pilot",
-	["Stopped: altitude lost"] = "Vypnuto: výpadek výšky",
+	["Time limit, altitude lost"] = "Limit času, bez výšky",
+	["No altitude, time limit only"] = "Bez výšky, hlídá se jen čas",
 	["Stopped: script error"] = "Vypnuto: chyba skriptu",
 	["No altitude sensor"] = "Chybí senzor výšky",
 	["No altitude from the model"] = "Model neposílá výšku",
 	["Turn the motor switch off"] = "Vypni přepínač motoru",
+	["Throttle down"] = "Stáhni plyn",
+	["Ready to start"] = "Připraveno ke startu",
 	["Reset on the ground only"] = "Reset jde jen na zemi",
 	["Choose the motor source in Model - Lua"] = "Zvol motor v Model - Lua",
 	["Choose the reset switch in Model - Lua"] = "Zvol reset v Model - Lua",
+	["Demo: turn off the model"] = "Demo: vypni model",
+	["Demo: flip the switch again"] = "Demo: přepni znovu",
 	["Hold the reset switch"] = "Podrž přepínač reset",
 	["Turn on KORSPM in Model - Lua"] = "Zapni KORSPM v Model - Lua"
 }
@@ -103,7 +112,7 @@ local function reading(source, unit, factor)	-- nil when the sensor does not sen
 	if source == nil or source:state() ~= true then return nil end
 	local value = source:value()
 	local age = source.age and source:age()
-	if type(value) ~= "number" or age and age > settings.lostTime * 1000 then return nil end
+	if type(value) ~= "number" or age and age > settings.silentTime * 1000 then return nil end
 	if source:unit() == unit then value = value * factor end
 	return value, age or 0
 end
@@ -116,16 +125,17 @@ local function readAltitude(now)
 	local value, age = reading(options.altitude or p.altSensor, UNIT_FOOT, 0.3048)
 	if value == nil then return end
 	p.alt = value
-	p.lastValid = max(p.lastValid or 0, now - age / 1000)
+	p.lastValid = now
+	local sent = now - age / 1000
 
 	local vspd = reading(p.vspdSensor, UNIT_FOOT_PER_SECOND, 0.3048)
 	if vspd then
 		p.vspd = vspd
-	elseif p.prevTime == nil or now - p.prevTime > 2 then
-		p.prevAlt, p.prevTime, p.vspd = value, now, 0
-	elseif now - p.prevTime >= 0.5 then
-		p.vspd = (p.vspd + (value - p.prevAlt) / (now - p.prevTime)) / 2
-		p.prevAlt, p.prevTime = value, now
+	elseif p.prevTime == nil or sent - p.prevTime > settings.silentTime then
+		p.prevAlt, p.prevTime, p.vspd = value, sent, 0
+	elseif sent - p.prevTime >= 0.5 then
+		p.vspd = (p.vspd + (value - p.prevAlt) / (sent - p.prevTime)) / 2
+		p.prevAlt, p.prevTime = value, sent
 	end
 end
 
@@ -141,6 +151,15 @@ local function readThrottle()				-- -1024 to 1024, sticks and switches have a di
 	return max(-1024, min((value - low) / (high - low) * 2048 - 1024, 1024))
 end
 
+--	A switch turned off ends the run. A closed stick does not, the pilot keeps full control
+--	of the motor until a limit is reached.
+local function isSwitch(source)
+	local category = source and source.category and source:category()
+	return category ~= nil and (category == CATEGORY_SWITCH or category == CATEGORY_SWITCH_POSITION
+		or category == CATEGORY_FUNCTION_SWITCH or category == CATEGORY_LOGIC_SWITCH)
+end
+limiter.motorIsSwitch = function() return isSwitch(options.motor) end
+
 local function beep(length, frequency)
 	if options.sound then system.playTone(frequency or 1500, length) end
 end
@@ -148,7 +167,7 @@ end
 local function writeLog()
 	local t = p.startDate
 	local name = string.gsub(model.name(), '[/\\:*?"<>|]', "_")
-	local path = core.logDir.."/"..name.."-MotorLimit-"..t.year.."-"..t.month.."-"..t.day..".csv"
+	local path = core.logDir.."/"..name..(data.demo and "-DEMO" or "").."-MotorLimit-"..t.year.."-"..t.month.."-"..t.day..".csv"
 	local file = io.open(path, "r")
 	local newFile = file == nil
 	if file then file:close() end
@@ -168,40 +187,108 @@ local function finish()						-- the start height is known
 	if p.logged then return end
 	p.logged = true
 	if options.saveLog then data.logError = not writeLog() end
-	if options.sound and p.lastValid then
-		system.playNumber(floor(data.height + 0.5), UNIT_METER, 0)
-	end
 end
 
-local function stop(why, now)
+local function stop(why, now, where)			-- where: altitude with the telemetry delay added
 	data.state, data.reason = DONE, why
 	p.stopTime = now
 	data.runTime = now - p.startTime
 	p.cutAlt = data.alt
+	data.stopAlt = p.lastValid and now - p.lastValid <= settings.silentTime and where or nil	-- for the screen
 	p.logged = false
-	beep(800, 1000)
-	if options.sound then system.playHaptic(400) end
+	beep(300, 1000)
+	if options.sound and data.stopAlt then
+		system.playNumber(floor(where + 0.5), UNIT_METER, 0)	-- at once: where the motor stopped
+	end
 end
 
 local function restart()						-- new model or new start of the script: locked
 	data = {
 		state = LOCKED, reason = 0, problem = 0, held = 0, number = 0,
 		alt = 0, left = 0, runTime = 0, height = 0, limitTime = 0, limitAlt = 0,
-		link = false, resetOn = false, logError = false, beat = nil
+		power = 0,							-- motor power while it may run (%)
+		link = false, resetOn = false, logError = false, beat = nil,
+		demo = false, demoRefused = false
 	}
 	p = { alt = 0, zero = 0, vspd = 0, searched = -10, primed = false, resetReleased = false, logged = true }
 	limiter.data = data
 end
 
 local function defaults()
-	options = { motor = nil, reset = nil, time = 30, height = 100, lead = 5, altitude = nil, saveLog = true, sound = true }
+	options = { motor = nil, reset = nil, time = 30, height = 100, lead = 5, altitude = nil, saveLog = true, sound = true, demo = nil }
+end
+
+--  ================================
+--	  demo mode
+--  ================================
+--	Simulates flights without the model, the value of the source stays 0, so the real
+--	motor never runs. Starts only when the switch is flipped and no model is connected,
+--	never while the motor may run. Leaving it always locks the motor.
+local function lock()
+	data.state, data.reason, p.logged = LOCKED, 0, true
+	data.runTime, p.cutAlt, data.height = 0, 0, 0
+	p.resetFrom, p.resetReleased, p.primed = nil, false, false
+	p.lastValid, p.prevAlt, p.prevTime, p.vspd = nil, nil, nil, 0
+end
+
+local function connected()
+	return reading(options.altitude or p.altSensor or firstSource(altQueries)) ~= nil
+		or reading(firstSource({ linkQuery })) ~= nil
+end
+
+local function checkDemo()
+	local on = options.demo ~= nil and options.demo:state() == true
+	if data.demo or on and p.demoWasOn == false then
+		local live = connected()
+		if data.demo and (live or not on) then
+			data.demo, p.demoNumber = false, data.number	-- the limits alternate also after leaving the demo
+			p.alt, p.zero, data.number = p.real.alt, p.real.zero, p.real.number
+			lock()
+		elseif not data.demo and not live and data.state ~= RUNNING then
+			finish()						-- log of the last real start
+			data.demo = true
+			p.real = { alt = p.alt, zero = p.zero, number = data.number }
+			p.alt, p.zero, data.number = 0, 0, p.demoNumber or 0
+			lock()
+		end
+	end
+	p.demoWasOn = on
+	data.demoRefused = on and not data.demo
+end
+
+local function simulate(now, dt)
+	p.lastValid = now
+	if data.state == LOCKED or data.state == READY then
+		p.alt, p.zero, p.vspd = 0, 0, 0
+		return
+	end
+	local target							-- vertical speed (m/s)
+	if data.state == RUNNING and data.power == 0 then	-- throttle closed
+		target = -1
+	elseif data.state == RUNNING then		-- odd starts reach the altitude limit, even ones the time limit
+		target = options.height == 0 and 4
+			or data.number % 2 == 1 and max(3, min(options.height / (0.6 * options.time), 30))
+			or 0.7 * options.height / options.time
+	elseif p.alt == 0 and p.vspd <= 0 then	-- landed
+		return
+	else									-- glide for about 45 s with weak thermals
+		target = -max(1, p.cutAlt / 45) * (1 + 1.2 * math.sin((now - p.stopTime) / 3))
+	end
+	p.vspd = p.vspd + (target - p.vspd) * min(dt, 1)
+	p.alt = max(p.alt + p.vspd * min(dt, 1), 0)
+	if p.alt == 0 then p.vspd = 0 end
 end
 
 local function step()							-- returns the throttle 0 to FULL
 	local now = os.clock()
 	local dt = p.lastRun and now - p.lastRun or 0
 	p.lastRun = now
-	readAltitude(now)
+	checkDemo()
+	if data.demo then
+		simulate(now, dt)
+	else
+		readAltitude(now)
+	end
 
 	local throttle = readThrottle()
 	local reset = options.reset ~= nil and options.reset:state() == true
@@ -218,7 +305,7 @@ local function step()							-- returns the throttle 0 to FULL
 		problem = NO_MOTOR
 	elseif options.reset == nil then
 		problem = NO_RESET
-	elseif useAlt and (options.altitude or p.altSensor) == nil then
+	elseif useAlt and not data.demo and (options.altitude or p.altSensor) == nil then
 		problem = NO_SENSOR
 	elseif not ready then
 		problem = NO_DATA
@@ -228,6 +315,10 @@ local function step()							-- returns the throttle 0 to FULL
 		problem = THROTTLE
 	end
 	data.problem = problem
+
+	-- ends the flight on the screen: only a new press after the motor stopped, not a switch left on since the reset
+	if not reset or state == RUNNING then p.resetFresh = not reset end
+	data.resetOn = reset and p.resetFresh == true and state ~= RUNNING and problem == 0
 
 	-- reset: hold the switch, only on the ground and with the motor off
 	data.held = 0
@@ -250,7 +341,6 @@ local function step()							-- returns the throttle 0 to FULL
 	else
 		p.resetFrom = nil
 	end
-	data.resetOn = reset and problem == 0
 
 	if data.state == READY then
 		if link then							-- slow drift of the barometer while waiting
@@ -273,19 +363,18 @@ local function step()							-- returns the throttle 0 to FULL
 	data.alt = rel
 
 	local left = data.state == DONE and 0 or options.time
-	if data.state == RUNNING then
+	if data.state == RUNNING then				-- losing the altitude never stops the motor, the model may be just above the ground
+		if ready then p.lostBeep = false elseif not p.lostBeep then p.lostBeep = true beep(400, 700) end
 		data.runTime = now - p.startTime
 		left = options.time - data.runTime
 		data.height = max(data.height, rel)
 		local expected = rel + max(0, min(p.vspd, 30)) * options.lead / 10	-- where the model is by now
 		if left <= 0 then
-			stop(BY_TIME, now)
+			stop(ready and BY_TIME or BY_LOST, now, expected)
 		elseif useAlt and expected >= options.height then
-			stop(BY_ALT, now)
-		elseif not ready then
-			stop(BY_LOST, now)
-		elseif off then
-			stop(BY_PILOT, now)
+			stop(BY_ALT, now, expected)
+		elseif off and isSwitch(options.motor) then
+			stop(BY_PILOT, now, expected)
 		elseif left <= settings.countdown and math.ceil(left) < p.lastBeep then
 			p.lastBeep = math.ceil(left)
 			beep(60)
@@ -300,8 +389,10 @@ local function step()							-- returns the throttle 0 to FULL
 	data.link = link
 	data.beat = now
 
-	if data.state ~= RUNNING then return 0 end
-	return max(0, min(floor((throttle + 1024) / 2), FULL))
+	local output = 0
+	if data.state == RUNNING and not off then output = max(0, min(floor((throttle + 1024) / 2), FULL)) end
+	data.power = floor(output / FULL * 100 + 0.5)
+	return data.demo and 0 or output
 end
 
 --  ================================
@@ -392,6 +483,7 @@ local function configure(source)
 	field("Altitude sensor", function(line) form.addSensorField(line, nil, get("altitude"), set("altitude")) end)
 	field("Save CSV log", function(line) form.addBooleanField(line, nil, get("saveLog"), set("saveLog")) end)
 	field("Sounds", function(line) form.addBooleanField(line, nil, get("sound"), set("sound")) end)
+	field("Demo switch", function(line) form.addSwitchField(line, nil, get("demo"), set("demo")) end)
 
 	offPosition, created = nil, false
 	field("Motor off position", function(line)
@@ -413,10 +505,11 @@ local function read(source)
 	options.altitude = storage.read("altitude")
 	options.saveLog = storage.read("saveLog") ~= false
 	options.sound = storage.read("sound") ~= false
+	options.demo = storage.read("demo")
 end
 
 local function write(source)
-	for _, name in ipairs({ "motor", "reset", "time", "height", "lead", "altitude", "saveLog", "sound" }) do
+	for _, name in ipairs({ "motor", "reset", "time", "height", "lead", "altitude", "saveLog", "sound", "demo" }) do
 		storage.write(name, options[name])
 	end
 end

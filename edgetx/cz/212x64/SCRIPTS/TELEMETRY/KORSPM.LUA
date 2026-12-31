@@ -5,10 +5,10 @@
   ==================================
 
   Telemetry screen for EdgeTX for electric gliders: altitude graph, motor time
-  left, start height, glide time and logbook, like KORS.
+  left, motor power, start height, flight time and logbook, like KORS.
 
   The motor is limited by the mixer script /SCRIPTS/MIXES/KORSPM.LUA, which works
-  even without this screen. The limits are set there.
+  even without this screen. The tool "KORSPM setup" sets the switches and limits.
   Stanley J. Stembera
 
   212x64
@@ -20,6 +20,7 @@
 --  ================================
 local settings = {
 	xMaxInit = 60,		-- initial max time on graph (s)
+	startAlt = 2,		-- the flight starts above this altitude (m), like in KORS
 	landAlt = 2,		-- the flight ends below this altitude (m) ...
 	landTime = 3,		-- ... after this time (s)
 	saveLog = true,		-- true = to write LOGs, false disable
@@ -32,8 +33,9 @@ local EMPTY = -10									-- value of an unused sample
 local LOCKED, READY, RUNNING, DONE = 0, 1, 2, 3		-- states of the mixer script
 local CLIMB, GLIDE = 1, 2							-- parts of the flight
 
-local reasons = { "Limit casu", "Limit vysky", "Vypnul pilot", "Vypadek telem.", "Vypadek vyskom." }
-local problems = { "Chybi cidlo Alt", "Nechodi vyska", "Vypni motor", "Reset jen na zemi" }
+local reasons = { "Limit casu", "Limit vysky", "Vypnul pilot", "Cas, bez telem.", "Cas, bez vysky" }
+local problems = { "Chybi cidlo Alt", "Nechodi vyska", "Zamkni motor", "Reset jen na zemi", "Spust KORSPM v Tools",
+	"Stahni plyn", "Zamceno, uber plyn", "START - ODEMKNI" }
 
 local floor = math.floor
 
@@ -41,6 +43,7 @@ local f = { number = 0, alt = 0 }
 local flying = nil				-- CLIMB, GLIDE or nil on the ground
 local script = nil				-- last values from the mixer script
 local shownReady = nil
+local shownDemo = false
 
 logBook = {}					-- share flight results with RESULT.LUA
 
@@ -60,8 +63,9 @@ local function readScript()							-- altitudes and times are in tenths
 	return {
 		alive = getTime() - v[1] < 100,
 		state = v[2], reason = v[3], problem = v[4], left = v[5], limitTime = v[6], limitAlt = v[7],
-		alt = v[8], runTime = v[9], height = v[11], held = v[12], number = v[13],
-		link = v[14] % 2 == 1, logError = floor(v[14] / 2) % 2 == 1, resetOn = floor(v[14] / 4) % 2 == 1
+		alt = v[8], runTime = v[9], stopAlt = v[10] / 10, height = v[11], held = v[2] == RUNNING and 0 or v[12], power = v[2] == RUNNING and v[12] or 0, number = v[13],
+		link = v[14] % 2 == 1, logError = floor(v[14] / 2) % 2 == 1, resetOn = floor(v[14] / 4) % 2 == 1,
+		demo = floor(v[14] / 8) % 2 == 1
 	}
 end
 
@@ -76,22 +80,24 @@ local function clearFlight(s)
 	f.xMax, f.yMax = settings.xMaxInit, 40
 	fitY(s and s.limitAlt > 0 and s.limitAlt * 1.1 or 40)			-- the limit is visible in the graph
 	f.launchAlt, f.maxAlt, f.maxSpeed = 0, 0, 0
-	f.duration, f.lap, f.motor = 0, 0, 0
+	f.stopAlt = nil
+	f.duration, f.lap = 0, 0
+	f.start = nil								-- time of the take-off, nil: still on the ground
 	f.low = nil
 end
 
 local function startFlight(s, now)
 	clearFlight(s)
 	f.number = s.number
-	f.start = now - s.runTime / 10
-	f.takeOff = getDateTime()
+	f.motorStart = now - s.runTime / 10
 	f.logError = false
+	f.demo = s.demo								-- demo flights have their own logbook file
 	flying = CLIMB
 end
 
 local function writeLog()							-- the same file as KORS, for LOGVIEW
 	local t, l = f.takeOff, getDateTime()
-	local fileName = "/LOGS/"..model.getInfo().name.."-LogBook-"..t.year.."-"..t.mon.."-"..t.day..".csv"
+	local fileName = "/LOGS/"..model.getInfo().name..(f.demo and "-DEMO" or "").."-LogBook-"..t.year.."-"..t.mon.."-"..t.day..".csv"
 	local file = io.open(fileName, "r")
 	local newFile = file == nil
 	if file then io.close(file) end
@@ -111,14 +117,16 @@ end
 
 local function endFlight(now)
 	flying = nil
+	if not f.start then return end				-- the motor was only tested on the ground
 	if settings.audioState then playTone(1500, 500, 0, PLAY_NOW) end
 	if settings.saveLog then f.logError = not writeLog() end
+	if f.demo then return end
 	local i = #logBook + 1							-- longest first
-	while i > 1 and logBook[i-1] < f.lap do
+	while i > 1 and logBook[i-1] < f.duration do
 		logBook[i] = logBook[i-1]
 		i = i - 1
 	end
-	logBook[i] = f.lap
+	logBook[i] = f.duration
 end
 
 local function sample(now)
@@ -141,7 +149,8 @@ local function sample(now)
 	f.alts[f.count] = f.alt
 end
 
---	Follows the mixer script: the flight starts with the motor, the glide with its stop.
+--	Follows the mixer script. The flight is measured from the altitude of 2 m like in KORS,
+--	the glide from the stop of the motor, it is only written to the logbook.
 local function tick()
 	local s = readScript()
 	script = s
@@ -158,30 +167,45 @@ local function tick()
 	elseif s.number ~= f.number or s.state == LOCKED or s.state == READY then
 		endFlight(now)							-- the script was reset or loaded again
 	end
+	if flying == nil and s.demo ~= shownDemo then	-- demo flights do not stay on the screen
+		shownDemo, shownReady = s.demo, nil
+		clearFlight(s)
+	end
 	if flying == nil then return end
 
 	f.alt = s.alt / 10
-	f.duration = now - f.start
+	if not f.start then							-- take-off, without telemetry it is the start of the motor
+		if f.alt > settings.startAlt then
+			f.start = now
+		elseif not s.link then
+			f.start = f.motorStart
+		end
+		f.takeOff = f.start and getDateTime()
+	end
+	f.duration = f.start and now - f.start or 0
 	f.maxAlt = math.max(f.maxAlt, f.alt)
 	f.launchAlt = s.height / 10					-- maximum until 10 s after the motor stops
 	if s.state == DONE then
+		f.stopAlt = s.stopAlt > -900 and s.stopAlt or nil	-- where the motor stopped, as spoken
 		if flying == CLIMB then
 			flying = GLIDE
-			f.motor = s.runTime / 10
 		end
-		f.lap = math.max(f.duration - f.motor, 0)
+		f.glideStart = math.max(f.motorStart + s.runTime / 10, f.start or now)	-- the motor may stop before the take-off
+		f.lap = now - f.glideStart
 		if not s.link or f.alt >= settings.landAlt then
 			f.low = nil
 		else
 			f.low = f.low or now
 		end
 	end
-	sample(now)
+	if f.start then sample(now) end
 
 	if flying == GLIDE then						-- landing by the altimeter or by the reset switch
 		if f.low and now - f.low >= settings.landTime then
-			f.duration = f.low - f.start		-- the waiting is not counted
-			f.lap = math.max(f.duration - f.motor, 0)
+			if f.start then						-- the waiting is not counted
+				f.duration = math.max(f.low - f.start, 0)
+				f.lap = math.max(f.low - f.glideStart, 0)
+			end
 			endFlight(now)
 		elseif s.resetOn then
 			endFlight(now)
@@ -212,15 +236,15 @@ local function drawGraph(line)
 	end
 end
 
-local function message(s)							-- what happened or what to do
+local function message(s)							-- what happened or what to do, up to two lines
 	if s.held > 0 then return "Reset "..s.held.."%" end
 	local limits = s.limitTime.."s"..(s.limitAlt > 0 and "/"..s.limitAlt.."m" or "")
-	if flying == CLIMB then return "MOTOR "..limits end
+	if flying == CLIMB then return s.problem == 2 and "BEZ VYSKY, jen cas" or nil end
 	if flying == GLIDE then
 		return f.lap < 10 and reasons[s.reason] or nil
 	end
 	if f.logError or s.logError then return "LET NEULOZEN" end
-	return problems[s.problem] or s.state == READY and "START "..limits or "Podrz reset"
+	return problems[s.problem] or s.state ~= READY and "Podrz reset" or "PRIPRAVENO KE STARTU", s.problem == 0 and s.state == READY and limits or nil
 end
 
 local function run(event)
@@ -236,25 +260,33 @@ local function run(event)
 
 	local motorView = s.state == READY or s.state == RUNNING
 	local alt = flying and f.alt or motorView and s.alt / 10 or f.maxAlt
-	local time = motorView and s.left / 10 or f.lap		-- motor time left, then the glide time
-	local rxBt = sensor("RxBt")
+	local rxBt = s.demo and 5.1 or sensor("RxBt")
 	local rxStyle = MIDSIZE + (rxBt < 5 and BLINK or 0)
 
-	drawGraph(motorView and s.limitAlt or f.launchAlt)
+	local landed = flying == nil and f.start ~= nil and BLINK or 0	-- the flight time blinks until the next reset
+	drawGraph(motorView and s.limitAlt or f.stopAlt or 0)
 	lcd.drawLine(144, 0, 144, 63, SOLID, 0)			-- separate graph from info panel
 	lcd.drawText(146, 3, "Let", SMLSIZE)
 	lcd.drawNumber(168, 0, s.number, MIDSIZE + INVERS)
-	lcd.drawText(146, 16, "Vys", SMLSIZE)
-	lcd.drawText(168, 13, dec(alt).."m", MIDSIZE)
-	lcd.drawText(146, 29, "StV", SMLSIZE)
-	lcd.drawText(168, 26, dec(f.launchAlt).."m", MIDSIZE)
-	lcd.drawText(146, 42, motorView and "Mot" or "Kluz", SMLSIZE)
-	lcd.drawText(168, 39, dec(time).."s", MIDSIZE)
+	lcd.drawText(146, 16, "Cas", SMLSIZE)
+	lcd.drawText(168, 13, dec(f.duration).."s", MIDSIZE + landed)
+	lcd.drawText(146, 29, "Vys", SMLSIZE)
+	lcd.drawText(168, 26, dec(alt).."m", MIDSIZE)
+	lcd.drawText(146, 42, "Vyp", SMLSIZE)
+	lcd.drawText(168, 39, f.stopAlt and dec(f.stopAlt).."m" or "-", MIDSIZE)
 	lcd.drawText(146, 55, "RxB", SMLSIZE)
 	lcd.drawText(168, 52, dec(rxBt).."V", rxStyle)
-	lcd.drawText(15, 57, "Let:"..dec(f.duration).."s", SMLSIZE + INVERS)
-	local text = message(s)
-	if text then lcd.drawText(16, 38, text, SMLSIZE + INVERS) end
+	if s.demo then lcd.drawText(G_LEFT + G_WIDTH - 21, 57, "DEMO", SMLSIZE + INVERS) end
+	local text, more = message(s)
+	if s.state == RUNNING then						-- motor power and the time left
+		text, more = "MOTOR "..s.power.."% "..dec(s.left / 10).."s", text
+	end
+	if text then									-- dark band across the graph
+		local y = LCD_W < 200 and 33 or 24
+		lcd.drawFilledRectangle(G_LEFT, y, G_WIDTH + 2, more and 20 or 11, FORCE)
+		lcd.drawText(G_LEFT + G_WIDTH // 2 + 1, y + 2, text, SMLSIZE + INVERS + CENTER)
+		if more then lcd.drawText(G_LEFT + G_WIDTH // 2 + 1, y + 11, more, SMLSIZE + INVERS + CENTER) end
+	end
 	return 0
 end
 

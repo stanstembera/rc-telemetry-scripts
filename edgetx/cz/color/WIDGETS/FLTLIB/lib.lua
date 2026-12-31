@@ -21,6 +21,7 @@ lib.EMPTY = -10					-- value of an unused sample
 local floor = math.floor
 
 local LAUNCH_COLOR = lcd.RGB(255, 140, 0)
+local BAND_COLOR = lcd.RGB(200, 0, 0)
 local ACTIVE_COLOR = lcd.RGB(255, 170, 0)		-- title bar while a flight is running
 
 --	Graph colors by vertical speed: red (sink) - pale yellow (level) - green (climb)
@@ -362,6 +363,41 @@ lib.drawFlight = function(zone, view)
 		lcd.drawText(6, 3, view.state.."  "..main[2], BOLD + barText)
 		lib.drawGraph(view.graph, 0, barH, w, h - barH - 16, view.launchAlt)
 		lcd.drawText(4, h - 15, view.notice or view.brief, SMLSIZE + (view.notice and COLOR_THEME_WARNING or COLOR_THEME_PRIMARY1))
+	end
+end
+
+--	What the pilot has to know, in a red band across the middle of the graph. Tiny zones
+--	have only the first line, at the top. Draw it after drawFlight().
+--	lines: { { text, short text for tiny zones, color }, ... }, the last two are optional
+lib.drawBand = function(zone, lines)
+	local w, h = zone.w, zone.h
+	local tiny, full = h < 90 or w < 150, w >= 300 and h >= 150
+	local bandW = full and w - lib.panelWidth(w) or w
+	local total = 0
+	for i, line in ipairs(lines) do
+		for _, font in ipairs({ MIDSIZE, BOLD, SMLSIZE }) do
+			if full or font == SMLSIZE or font == BOLD and not tiny then
+				line.font = font
+				line.w, line.h = lcd.sizeText(line[1], font)
+				if line.w <= bandW - 8 then break end
+			end
+		end
+		if tiny then
+			if line.w > bandW - 4 then line[1] = line[2] end	-- only the values
+			if not line[1] then return end
+			line.h = 14
+		end
+		line.h = line.h + (tiny and 4 or full and 14 or 6)
+		total = total + line.h
+		if tiny then break end
+	end
+
+	local y = tiny and 0 or floor((24 + (full and h or h - 16) - total) / 2)
+	for _, line in ipairs(lines) do
+		if not line.h then return end
+		lcd.drawFilledRectangle(0, y, bandW, line.h, line[3] or BAND_COLOR)
+		lcd.drawText(floor(bandW / 2), y + (tiny and 2 or full and 7 or 3), line[1], line.font + CENTER + COLOR_THEME_PRIMARY2)
+		y = y + line.h
 	end
 end
 

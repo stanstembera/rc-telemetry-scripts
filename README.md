@@ -20,9 +20,13 @@ ethos/
 
 The [CSV log format](#csv-log-format) is the same on both platforms.
 
-**KORS is the new name of the DLGF3K script.** `DLGF3K` stays in the repository for those who
-already use it. Both do the same, only the name differs, so install just one of them and
-prefer `KORS` on a new radio. When changing the code, edit both.
+**KORS is the successor of the DLGF3K script.** They share the screen and the logs and differ in the control:
+
+- `KORS` is for gliders launched by a line or a bungee. Hold the reset switch for 2 s before the start, like in KORSPM.
+- `DLGF3K` stays in the repository for hand launched gliders, whose launch mode is on a switch. The switch in the
+  launch position arms the flight at once and has to be returned before the landing.
+
+Install just one of them.
 
 - The recorded flights are shared: the log files have the same names and LOGVIEW shows them all.
 - The settings are not taken over. After changing from DLGF3K to KORS select the new script on
@@ -72,7 +76,7 @@ logbooks and belongs in `SCRIPTS/TOOLS/`. `KORSPM` is a mixer script with its ow
 
 #### KORS.LUA — DLG Flight Telemetry
 
-Real-time altitude graph with flight state tracking for DLG sailplanes.
+Real-time altitude graph with flight state tracking for sailplanes.
 
 **Features:**
 - Live altitude vs. time graph with auto-scaling axes
@@ -80,21 +84,42 @@ Real-time altitude graph with flight state tracking for DLG sailplanes.
 - Tracks launch altitude, max altitude, max GPS speed, flight duration and lap (glide) time
 - Flight logbook with CSV export to SD card
 - Audio feedback on state changes
-- Configurable launch switch (SA–SH) with persistent config
-- Configurable launch switch position (UP/DOWN)
+- Reset by holding a switch (SA–SH, UP/DOWN), a momentary one is the best
 - Configurable stop mode: altimeter-based (ALT) or manual switch (SW)
-- Barometric sensor auto-reset on init
+- Barometric sensor zeroed by the reset
+- Messages before the flight in a band across the graph
+
+**Flight:**
+
+1. Hold the reset switch for 2 s. The values and the altitude are zeroed and *READY TO START* appears.
+2. Launch. The flight starts above 2 m, the switch is not needed. At the top of the launch, when the altitude
+   starts to fall, the radio beeps and says the launch altitude.
+3. The flight ends when the model stays below 1 m for 3 s, these 3 s are not counted. A short press of
+   the reset switch ends it at once at any altitude, e.g. when the altimeter has drifted or the model landed higher.
+
+A press that ends the flight does not reset, release the switch and hold it again. A lever works too: it may stay
+on during the flight, flip it off and on for the next action. The reset needs altitude data from the model.
+
+**Messages** (the same on monochrome and color radios and on Ethos, none of them stops the script):
+
+| Message | Meaning |
+|---|---|
+| Hold the reset switch | The last flight stays on the screen until the reset |
+| Reset 50 % | How much of the 2 s is done |
+| READY TO START | Reset done, the flight starts above 2 m |
+| No altitude data | The receiver does not send, e.g. the model is off |
+| No Alt sensor | The model has no altitude sensor, discover the sensors in the radio |
+| LOG NOT SAVED | Only color radios: writing to the SD card failed |
 
 **Setup menu** (long-press **[ENT]** in idle state):
 
 | Setting    | Options    | Description                                      |
 |------------|------------|--------------------------------------------------|
-| Switch     | SA–SH      | Which switch controls launch                     |
-| Launch     | UP / DOWN  | Switch position to activate launch mode          |
-| Stop       | ALT / SW   | ALT = altimeter landing detection, SW = manual   |
+| Switch     | SA–SH      | The reset switch                                 |
+| Reset      | UP / DOWN  | Position of the switch that resets               |
+| Stop       | ALT / SW   | ALT = altimeter or a short press, SW = only a short press |
 
-- **ALT mode** (default): flight stops when altitude drops below threshold AND switch is off
-- **SW mode**: flight stops only when switch is flipped off — useful when landing below threshold altitude
+Use **SW** on a slope, where the model flies below the place of the start.
 
 **User-adjustable settings** (edit in script):
 
@@ -103,6 +128,8 @@ Real-time altitude graph with flight state tracking for DLG sailplanes.
 | `yMaxInit`     | 40      | Initial max altitude on graph (m)    |
 | `xMaxInit`     | 30      | Initial max time on graph (s)        |
 | `tresholdAlt`  | 2       | Altitude threshold for detection (m) |
+| `holdTime`     | 2       | How long the reset must be held (s)  |
+| `landTime`     | 3       | How long the model must stay low (s) |
 | `saveLog`      | true    | Enable CSV logging to SD card        |
 | `audioState`   | true    | Enable audio feedback                |
 
@@ -118,7 +145,7 @@ Real-time altitude graph with flight state tracking for DLG sailplanes.
 
 `Flt` flight number, `Alt` altitude, `LnA` launch altitude, `Lap` glide time after the release,
 `Dur` flight duration, `max` maximum GPS speed, `RxB` receiver voltage. On 128x64 the large values
-are the altitude and the lap, the duration is at the bottom.
+are the altitude and the lap, the duration is at the bottom. After the landing the lap blinks until the next reset, on all displays.
 
 **Log files:** `/LOGS/<ModelName>-LogBook-YYYY-MM-DD.csv`
 
@@ -243,15 +270,15 @@ so in `edgetx/en/color/` the telemetry pages are **widgets**:
 | File                         | Purpose                                             |
 |------------------------------|-----------------------------------------------------|
 | `WIDGETS/KORS/main.lua`      | DLG flight telemetry                                |
-| `WIDGETS/DLGF3K/main.lua`    | The same under its original name                     |
+| `WIDGETS/DLGF3K/main.lua`    | Hand launched gliders, launch mode on a switch       |
 | `WIDGETS/DLGTOUCH/main.lua`  | DLG telemetry controlled by touch, experimental     |
 | `WIDGETS/MOTOR/main.lua`     | Motor model telemetry, experimental                 |
 | `WIDGETS/EDF/main.lua`       | EDF jets: consumed battery (mAh), experimental      |
 | `WIDGETS/KORSPM/main.lua`    | Electric gliders: screen of the motor limiter       |
 | `SCRIPTS/MIXES/KORSPM.lua`   | Electric gliders: the motor limiter itself          |
-| `SCRIPTS/TOOLS/KORSPMIX.lua` | Electric gliders: creates the motor mixes, optional |
+| `SCRIPTS/TOOLS/KORSPSET.lua` | Electric gliders: sets up the motor limiter step by step |
 | `WIDGETS/RESULT/main.lua`    | Flight times, longest first                         |
-| `WIDGETS/FLTLIB/lib.lua`     | Shared code, **required by all but RESULT**         |
+| `WIDGETS/FLTLIB/lib.lua`     | Shared code, **required by all but RESULT**. Update it together with the widgets |
 | `SCRIPTS/TOOLS/LOGVIEW.lua`  | Logbook viewer with touch control                   |
 
 | KORS | MOTOR |
@@ -276,10 +303,11 @@ scripts, `AltGraph` has 160 samples. Differences:
 
 | Setting                      | Widget        | Default   | Description                           |
 |------------------------------|---------------|-----------|---------------------------------------|
-| Launch switch / Motor switch | KORS, MOTOR   | SC        | Switch starting the flight            |
-| Launch position              | KORS          | DOWN      | Position that activates launch mode   |
+| Reset switch                 | KORS          | SC        | Hold: reset, short press: end of the flight |
+| Reset position               | KORS          | DOWN      | Position that resets                  |
+| Motor switch                 | MOTOR         | SC        | Switch starting the flight            |
 | Motor on position            | MOTOR         | UP        | Position that starts the flight       |
-| Flight ends by               | KORS          | Altimeter | Altimeter landing detection or Switch |
+| Flight ends by               | KORS          | Altimeter | Altimeter or a short press, Switch: only a short press |
 | Save CSV log                 | KORS, MOTOR   | on        | Write flights to `/LOGS`              |
 | Sounds                       | KORS, MOTOR   | on        | Beep on state changes                 |
 | Demo switch                  | KORS, MOTOR   | none      | Switch simulating a flight, see below |
@@ -294,9 +322,9 @@ opposite one also resets the displayed values and the flight counter.
 #### DLGTOUCH: launch by touch (experimental)
 
 > An experimental alternative to KORS, only for EdgeTX radios with a color touch display.
-> KORS with a launch switch is the recommended way.
+> KORS with a reset switch is the recommended way.
 
-The same as KORS, but launch mode is armed by a gesture instead of a switch. Both
+The same as DLGF3K, but launch mode is armed by a gesture instead of a switch. Both
 widgets can be installed side by side; use only one of them per model. The radio
 passes touch to a widget only in **full screen** (long-press the widget and choose
 full screen; long-press **[RTN]** to leave).
@@ -316,7 +344,7 @@ full screen; long-press **[RTN]** to leave).
   counted in the flight time. If the altimeter has drifted and shows more than 1 m on
   the ground, end the flight with a swipe down.
 - With *Manually* only a swipe down (or the switch) ends the flight.
-- A launch switch may be set too, it then works as in KORS. The default is none.
+- A launch switch may be set too, it then works as in DLGF3K. The default is none.
 
 #### EDF: battery consumption (experimental)
 
@@ -374,10 +402,9 @@ Demo mode lets you try the widgets on the radio without a model. Choose a free
 switch as *Demo switch* and flip it down; the title bar
 shows `DEMO` and simulated values replace the sensors.
 
-- **KORS:** set the launch switch to the launch position. The glider starts 2 s
-  later, climbs for 3 s to 45-60 m, releases from the hook (long beep) and glides for
-  about 45 s. Return the launch switch after the release, the flight ends on landing.
-  Repeat with the launch switch for another flight.
+- **KORS:** hold the reset switch for 2 s. The glider starts 2 s
+  later, climbs for 3 s to 45-60 m, releases from the hook (a beep and the spoken altitude) and glides for
+  about 45 s. The flight ends on landing. Hold the reset switch again for another flight.
 - **MOTOR:** the motor switch starts the climb and ends the flight as usual.
   **The motor switch still works, so keep the model unpowered or the propeller off.**
 - Demo flights are logged to a separate `<ModelName>-DEMO-LogBook-...csv`, which the
@@ -404,7 +431,8 @@ Stops the motor when the **time limit** or the **altitude limit** is reached, wh
 first, and does not let it start again until the limiter is reset on the ground. No device
 between the receiver and the speed controller is needed, only an altimeter or vario with telemetry.
 
-> **This is a first version, tested only in simulations, not yet on a radio or in flight.**
+> **This is a first version, tested only on the ground, not yet in flight.** Radios used: RadioMaster GX15
+> (color display), Jumper T-Lite, RadioMaster Zorro, FrSky Taranis X9D and X9E (monochrome displays).
 > The script controls the motor. Make the first tests **without the propeller** and check
 > each point of the [test](#test-without-the-propeller) below.
 
@@ -418,89 +446,150 @@ It has these parts:
 | File | Purpose |
 |---|---|
 | `SCRIPTS/MIXES/KORSPM` | Mixer script that limits the motor, the same on all displays. It works even without the screen. |
-| `SCRIPTS/TELEMETRY/KORSPM.LUA` (monochrome) or `WIDGETS/KORSPM/main.lua` (color) | Screen like KORS: altitude graph, motor time left, start height, glide time, flight log |
-| `SCRIPTS/TOOLS/KORSPMIX` (optional) | [Creates the mixes](#creating-the-mixes-by-a-tool-optional) of the motor channel instead of entering them by hand |
+| `SCRIPTS/TELEMETRY/KORSPM.LUA` (monochrome) or `WIDGETS/KORSPM/main.lua` (color) | Screen like KORS: altitude graph, red band with messages, motor power and time left, flight time, altitude, motor cut-off altitude, flight log |
+| `SCRIPTS/TOOLS/KORSPSET` | Tool *KORSPM setup*: sets the switches, limits and mixes and starts the demo |
 
 #### Setup
 
 1. Copy the files to the same folders on the SD card. A color radio also needs `WIDGETS/FLTLIB/lib.lua`. Restart the radio.
-2. The model must have the sensor `Alt` in metres. `VSpd` makes the altitude limit more accurate.
-3. On the model page **MIXER SCRIPTS** choose `KORSPM` and set its inputs:
+2. Turn the model on and discover the sensors on the **Telemetry** page. `Alt` in metres is needed,
+   `VSpd` makes the altitude limit more accurate. Then turn the model off.
+3. On the model page **MIXER SCRIPTS** choose `KORSPM`. It has no inputs to fill in.
+4. Start **KORSPM setup** from the **Tools** menu. It asks one thing at a time:
 
-| Input       | Default | Description                                                        |
-|-------------|---------|--------------------------------------------------------------------|
-| Motor       |         | Throttle stick or motor switch. The motor is off at -100 %         |
-| Reset       |         | Reset switch, active at +100 %                                     |
-| Time s      | 30      | Time limit, 1 to 600 s                                             |
-| Height m    | 100     | Altitude limit above the place of the reset, 0 to 1000 m. 0 turns it off |
-| Lead 0.1s   | 5       | Telemetry delay in tenths of a second, see below                   |
+| Step | Question            | What to do                                                             |
+|------|---------------------|------------------------------------------------------------------------|
+| 1, 2 | Lock, unlock        | Flip the motor lock, the tool recognizes it                            |
+| 3    | Motor power         | *Full power*: the switch runs the motor. *Throttle stick*: the switch is only a safety lock |
+| 4    | Reset               | Press the reset switch, a momentary one is the best                    |
+| 5    | Motor time          | 1 to 600 s                                                             |
+| 6    | Altitude            | Up to 1000 m above the place of the reset, 0 means time only           |
+| 7    | Motor channel       | Choose the channel of the speed controller                             |
+| 8    | Mixes               | Lock the motor and confirm. **All old mixes of this channel are deleted**, the tool shows how many |
 
-4. Delete all mixes of the motor channel and create **exactly these three**, in this order:
+5. Add the screen: type *Script* on the **DISPLAY** page of a monochrome radio, or the `KORSPM` widget on a color one.
+6. Try a few flights in the [demo](#korspm-demo), then do the [test without the propeller](#test-without-the-propeller).
+
+- The next time the tool offers to change only the limits, to set up everything again, or a demo flight.
+- On a color radio everything except the first creation of the mixes can be set in the
+  [widget settings](#korspm-widget-settings) too.
+- With a three-position motor lock the middle position means about half power.
+- The `KORSPM` screen alone does not limit the motor, the mixer script from point 3 is needed. The radio
+  saves the model up to 15 s after a change; the tool waits for it and goes on by itself.
+- The settings are in `SCRIPTS/MIXES/KORSPM-<model file>.txt`. Without this file, with a damaged one or
+  after renaming the model the motor stays off and the screen asks for the setup.
+- The tool refuses to work when a receiver with telemetry is connected.
+
+#### KORSPM widget settings
+
+Color radios with EdgeTX 2.11 or newer, older ones show only the first five items.
+
+| Item                              | Meaning                                                        |
+|-----------------------------------|----------------------------------------------------------------|
+| Save CSV log, Sounds              | Logbook and sounds of the widget                               |
+| Motor limit, Altitude limit       | 1 to 600 s, 0 to 1000 m, 0 m means time only                   |
+| Motor lock, Locked position       | Switch that locks the motor and the position where it is locked |
+| Reset switch, Reset position      | Switch held for 2 s before the start                           |
+| Motor power by                    | *Switch*: full power. *Stick*: the switch is only a safety lock |
+| Demo switch                       | Flip it down to start the demo, up to end it, the model must be off |
+
+- Only what you change is saved, when the settings are closed. In flight it waits for the landing. Then the
+  motor is locked and has to be reset again. Both limits are always saved together.
+- The widget can not take over the values from the tool, so a switch set there is not shown here. An empty
+  switch (---) keeps the one from the tool. The limits in use are always in the *Limit* row on the screen.
+- After a change of the motor lock lock the motor by the new switch. The widget then changes the last mix
+  of the motor channel. If the mixes are not those of the tool, it leaves them alone and asks for the tool.
+
+**Update from an older version:** the inputs of the mixer script are not used any more, run *KORSPM setup*
+once for every model. Delete the old tool `SCRIPTS/TOOLS/KORSPMIX` from the card.
+
+The tool creates exactly these three mixes, they can be checked on the mixer page:
 
 | # | Source                     | Weight | Multiplex | Switch                              |
 |---|----------------------------|--------|-----------|-------------------------------------|
 | 1 | MAX                        | -100   | Add       | none                                |
 | 2 | output `Motor` of the script | 200  | Add       | none                                |
-| 3 | MAX                        | -100   | Replace   | position of the motor switch where the motor is off |
+| 3 | MAX                        | -100   | Replace   | position of the motor lock where the motor is locked |
 
-   Line 1 keeps the motor off when the script is missing, fails or is being loaded. Line 3
-   stops the motor directly, without Lua. With a throttle stick use a logical switch that is
-   on when the stick is fully down, or a separate motor safety switch.
-5. Add the screen: type *Script* on the **DISPLAY** page of a monochrome radio, or the `KORSPM` widget on a color one.
+Line 1 keeps the motor off when the script is missing, fails or is being loaded. Line 3 stops the
+motor directly, without Lua.
 
 Do not use `KORS`, `DLGTOUCH` or `MOTOR` in the same model, they reset the altitude sensor.
 
 #### Use
 
 1. After power up the motor is locked. On the ground, with the motor off, hold the reset
-   switch for 2 s. The altitude is zeroed and the screen shows *READY*.
-2. Start the motor. The last 5 seconds beep, a long tone means that the motor was stopped.
-3. The motor may run **only once**. It is over also when the pilot turns it off before the limit.
-4. The start height is the highest altitude until 10 s after the motor stops. It is spoken and stays on the screen.
-5. The flight ends by itself after 3 s below 2 m, or by the reset switch. Hold the reset switch for the next start.
+   switch for 2 s. The altitude is zeroed and the screen shows *READY TO START*.
+2. Start the motor. With a throttle stick the screen on EdgeTX says what to do: *Throttle down* and *Unlock the motor*.
+   Unlocking with an open throttle does not start the motor, close the throttle first. The last 5 seconds beep, a long tone means that the motor was stopped.
+3. Until a limit is reached the throttle stick has **full control** of the motor. It can be closed and opened
+   again at any time, but the motor time keeps counting from the first start. The band across the screen shows
+   the motor power and the time left, e.g. *MOTOR 75 % 13.1 s*. This is the power requested by the radio, not a measured one.
+   The motor may run **only once**: turning it off by its switch ends the run before the limit.
+4. The altitude where the motor stopped is spoken at once and stays on the screen as *Motor cut-off*. It includes
+   the delay of the telemetry (*Lead*), so it may differ a little from the last received altitude.
+5. The flight time starts when the model climbs above 2 m, like in KORS. The time limit of the motor always
+   counts from the start of the motor. A motor run that stays on the ground is not a flight.
+6. The flight ends by itself after 3 s below 2 m, or by the reset switch. The flight time then blinks
+   until the next reset. Hold the reset switch for the next start.
 
-- The limits are stored in each model, so every category can have its own. After a change of the
-  model the motor is locked and has to be reset again. A copied model takes the limits with it.
+- Every model has its own limits. After a change of the model the motor is locked and has to be
+  reset again. On EdgeTX a copied model needs its own *KORSPM setup*, on Ethos it takes the limits with it.
 - The limiter cannot be reset above 15 m, so not in flight.
-- When the altitude is missing for more than 2 s, the motor stops and cannot be started again in that flight.
+- Slow telemetry is fine: with a good link the last altitude is valid for 10 s. The altitude limit then
+  reacts later, so set the telemetry ratio of the module as fast as possible.
+- When the altitude is lost while the motor runs, **the motor keeps running until the time limit**, so that
+  the model does not lose power just above the ground. The altitude limit works again as soon as the altitude
+  returns. Without the altitude the limiter cannot be reset, so the motor cannot be started.
   With the altitude limit 0 only the time counts and telemetry is not needed.
 - The altitude arrives with a delay, so the script stops the motor earlier by *vertical speed × Lead*.
-  If the motor stops too high, increase *Lead*, if too low, decrease it.
-- The model still climbs after the motor stops, so the start height is above the limit.
+  If the motor stops too high, increase *Lead*, if too low, decrease it. On EdgeTX it is the line `lead=5`
+  (0.5 s) in the settings file.
+- The model still climbs after the motor stops, so the highest altitude is above the limit.
 - Everything is computed in the radio. The model has no protection of its own, so set the
   receiver failsafe to motor off.
 - On a color radio Lua is paused while a tool from the **Tools** menu runs. The limits then do not work, do
   not open tools with the motor running.
 
-#### Creating the mixes by a tool (optional)
+#### KORSPM demo
 
-The three mixes can also be created by the tool *KORSPM motor mixes* from the **Tools** menu.
-Entering them by hand is the recommended way, because you then know what each line does.
+Several starts can be tried on the radio alone, without the model. Leave the model off.
 
-1. Use a copy of the model, turn the model off and set up `KORSPM` on the **MIXER SCRIPTS** page first.
-   Wait a few seconds so that the radio saves the model.
-2. Start the tool and choose the motor channel. **All mixes of this channel will be deleted**, the tool shows how many.
-3. Turn the motor off with its switch, the tool selects its position. It goes on only when the switch is in it.
-4. Confirm with *YES*, check the three lines on the mixer page and do the whole test below.
+1. On EdgeTX choose *Demo flight* in the tool *KORSPM setup*, or flip the *Demo switch* from the widget settings. On Ethos assign a free switch to
+   *Demo switch* and flip it. The screen shows `DEMO`.
+2. Hold the reset switch for 2 s, then turn the motor switch on. The model on the screen climbs.
+3. The motor stops at a limit, the model climbs a little more, glides for about 45 s and lands.
+   Odd starts reach the altitude limit, even ones the time limit.
+4. Turn the motor switch off and hold the reset switch for the next start.
 
-The tool refuses to work when a receiver with telemetry is connected or `KORSPM` is not in the model.
+- **The real motor stays off during the whole demo**, it runs only on the screen. The demo therefore
+  does not replace the test below.
+- It starts only with no telemetry from a model and never while the motor runs. It ends when a model
+  connects, on EdgeTX also by *End the demo* in the tool or by restarting the radio, on Ethos by the
+  switch. The motor is then locked until the next reset.
+- Demo flights are logged to separate files `<ModelName>-DEMO-...csv` and are not in the results.
 
 #### Test without the propeller
 
 1. Motor switch on right after power up: the motor must not run.
 2. Reset, motor on: it must stop at the time limit. Turning the switch off and on must not start it.
-3. Reset, motor on, turn the switch off: it must stop at once and not start again.
-4. Reset, motor on, turn off the telemetry (e.g. unplug the altimeter): it must stop in about 2 s.
+3. Reset, motor on, turn the switch off: it must stop at once and not start again. With a throttle stick also
+   close the stick and open it again before the limit: the motor must stop and run again.
+4. Reset, motor on, turn off the telemetry (e.g. unplug the altimeter): it must keep running, stop at once by
+   the switch, and in a second try stop at the time limit.
 5. Set a limit of a few metres and carry the model up the stairs: it must stop at that altitude.
-6. Move the script away from the radio and restart: the motor must not run. On EdgeTX move all `KORSPM` files
+6. Move the script away from the radio and restart: the motor must not run. On EdgeTX move `KORSPM.lua`
    from `SCRIPTS/MIXES`, including the compiled `.luac`. On Ethos move the whole folder, renaming it is not enough.
 
 #### Logs
 
 - `/LOGS/<ModelName>-MotorLimit-YYYY-M-D.csv`: every start with the limits, the motor time,
-  what stopped the motor (`TIME`, `ALTITUDE`, `PILOT`, `LINK`, `SENSOR`) and the start height.
+  what stopped the motor (`TIME`, `ALTITUDE`, `PILOT`, `LINK`, `SENSOR`), the last received altitude at
+  the stop and the start height, which is the highest altitude until 10 s after the stop. `LINK` and `SENSOR`
+  mean the time limit while the altitude was missing.
 - `/LOGS/<ModelName>-LogBook-...csv`: the flight with its graph for LOGVIEW, in the
-  [common format](#csv-log-format). `LaunchAltitude` is the start height, `Lap` the time since the motor stopped.
+  [common format](#csv-log-format). `LaunchAltitude` is the start height, `Duration` counts from 2 m
+  (from the start of the motor without telemetry), `Lap` the time since the motor stopped.
 
 ### Czech version / Česká verze
 
@@ -530,8 +619,9 @@ and the layout adapts to its size, so there is one variant in each language:
 The two differ only in the variable `language` in `KORS/core.lua`, `DLGF3K/core.lua`, `KORSPM/core.lua` and `EDF/edf.lua`. Stored settings and logs
 are identical, so either language can overwrite the other. When changing the code, edit both.
 
-Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x320),
-**not yet on a real radio**. Older Ethos versions have not been tried.
+`KORS` and `KORSPM` were tested on a FrSky X20 radio (800x480), `KORSPM` only on the ground. The X18 display
+(480x320) and the other scripts were tested **only in the FrSky simulator** (Ethos 26.2.1). Older Ethos versions
+have not been tried.
 
 | KORS | LOGVIEW, one flight |
 |---|---|
@@ -546,7 +636,7 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 1. Copy the folders you need (`KORS`, `EDF`, `KORSPM`) from `ethos/en/color/scripts` to `scripts` on the radio, so that e.g. `scripts/KORS/main.lua` exists, and restart the radio.
 2. Select the model and discover its telemetry sensors.
 3. In *Configure screens* add a screen, preferably with a single full-size widget, and choose `KORS`, `EDF` or `KORSPM`. KORSPM needs [more setup](#korspm-motor-limiter-ethos).
-4. Tap the widget there to open its settings and choose the launch or motor switch.
+4. Tap the widget there to open its settings and choose the reset switch (KORS) or the switches of the other widgets.
 5. Optionally place `KORS results` in another widget of the same model.
 6. The viewer is in the *System* menu as *Flight viewer*.
 
@@ -554,8 +644,8 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 
 | Setting         | Default   | Description                                                  |
 |-----------------|-----------|--------------------------------------------------------------|
-| Launch switch   | SC down   | Switch position that activates launch mode                   |
-| Flight ends by  | Altimeter | Altimeter landing detection or Switch                        |
+| Reset switch    | SC down   | Hold 2 s: reset, short press: end of the flight              |
+| Flight ends by  | Altimeter | Altimeter or a short press, Switch: only a short press       |
 | Altitude sensor | none      | None: the FrSky vario or CRSF / ELRS altitude is found automatically |
 | Save CSV log    | on        | Write flights to `/logs`, same format as EdgeTX              |
 | Sounds          | on        | Beep on state changes                                        |
@@ -563,7 +653,7 @@ Tested in the FrSky simulator (Ethos 26.2.1) of the X20 (800x480) and X18 (480x3
 
 - Flights are tracked and logged even when another screen is displayed.
 - Several KORS widgets of one model show the same flight and share the settings.
-- When launch mode is activated the altitude sensor is reset to zero. If the sensor does
+- The reset sets the altitude sensor to zero. If the sensor does
   not start from zero, turn on its auto offset in the radio.
 - The viewer lists the newest flights first. Buttons under the graph step through flights,
   **[RTN]** goes one page back.
@@ -607,8 +697,8 @@ motor switch is on. Smaller widgets do not react to touch, use the settings ther
 The same limiter as in [EdgeTX](#korspm-motor-limiter-for-electric-gliders), including its use,
 rules, tests and logs. Here it is a Lua *source* used in the mix of the motor channel.
 
-> **First version, tested only in the simulator.** Make the first tests **without the
-> propeller**, see the [test](#test-without-the-propeller).
+> **First version, tested on a FrSky X20 only on the ground, not yet in flight.** Make the first tests
+> **without the propeller**, see the [test](#test-without-the-propeller).
 
 | Motor running | Glide |
 |---|---|
@@ -626,7 +716,8 @@ rules, tests and logs. Here it is a Lua *source* used in the mix of the motor ch
 | Telemetry delay | 0.5 s   | *Lead* in EdgeTX                                                |
 | Altitude sensor | none    | None: the FrSky vario or CRSF / ELRS altitude is found automatically |
 | Save CSV log    | on      | `/logs/<ModelName>-MotorLimit-YYYY-M-D.csv`                     |
-| Sounds          | on      | Beeps, vibration and spoken start height                        |
+| Sounds          | on      | Beeps and the spoken altitude of the motor stop                 |
+| Demo switch     | none    | Simulates flights without the model, see [Demo](#korspm-demo)   |
 
 3. Delete all mixes of the motor channel and create **exactly these two** *free* mixes, in this order:
 

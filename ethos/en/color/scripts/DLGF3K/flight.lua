@@ -10,6 +10,7 @@ local settings = {
 	yMaxInit = 40,		-- initial max altitude on graph (m)
 	xMaxInit = 30,		-- initial max time on graph (seconds)
 	tresholdAlt = 2,	-- altitude threshold for starting and stopping the flight (m)
+	silentTime = 10,	-- slow telemetry sends the altitude only every few seconds (s)
 	lowRxBt = 5			-- receiver voltage warning (V)
 }
 
@@ -255,6 +256,19 @@ local function wakeup(widget)
 	end
 end
 
+local function message(f)						-- what to do before the flight
+	if f.logError then return "LOG NOT SAVED" end
+	if f.options.switch == nil then return "Choose the launch switch" end
+	local source = altSource(f)
+	if not f.demo and source == nil then return "No altitude sensor" end
+	if f.state >= STATE_CLIMB then return nil end
+	if not f.demo then
+		local age = source.age and source:age()
+		if source:state() ~= true or age and age > settings.silentTime * 1000 then return "No altitude from the model" end
+	end
+	return f.state == STATE_READY and "Ready to start" or "Reset by switch"
+end
+
 local function paint(widget)
 	local w, h = lcd.getWindowSize()
 	local f = flight
@@ -272,15 +286,6 @@ local function paint(widget)
 	end
 	rows[#rows+1] = { tr("Receiver"), dec(f.rxBt).."V", f.rxBt < settings.lowRxBt }
 
-	local notice
-	if f.logError then
-		notice = tr("LOG NOT SAVED")
-	elseif f.options.switch == nil then
-		notice = tr("Choose the launch switch")
-	elseif not f.demo and altSource(f) == nil then
-		notice = tr("No altitude sensor")
-	end
-
 	core.drawFlight(w, h, {
 		title = model.name(),
 		state = (f.demo and "DEMO " or "")..tr(stateNames[f.state]),
@@ -289,9 +294,10 @@ local function paint(widget)
 		rows = rows,
 		brief = tr("Lap").." "..dec(f.lap).."s  "..tr("Launch").." "..dec(f.launchAlt).."m  Rx "..dec(f.rxBt).."V",
 		graph = f.graph,
-		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil,
-		notice = notice
+		launchAlt = f.state ~= STATE_CLIMB and f.launchAlt or nil
 	})
+	local text = message(f)
+	if text then core.drawBand(w, h, { { tr(text) } }) end
 end
 
 local function configure(widget)
