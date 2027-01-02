@@ -620,8 +620,8 @@ The two differ only in the variable `language` in `KORS/core.lua`, `DLGF3K/core.
 are identical, so either language can overwrite the other. When changing the code, edit both.
 
 `KORS` and `KORSPM` were tested on a FrSky X20 radio (800x480), `KORSPM` only on the ground. The X18 display
-(480x320) and the other scripts were tested **only in the FrSky simulator** (Ethos 26.2.1). Older Ethos versions
-have not been tried.
+(480x320) and the other scripts were tested **only in the FrSky simulator** (Ethos 26.2.1). Of the older Ethos
+versions only `KORSPM` on a FrSky X20R with Ethos 1.5.18 has been tried, with the motor mixes entered by hand.
 
 | KORS | LOGVIEW, one flight |
 |---|---|
@@ -697,7 +697,7 @@ motor switch is on. Smaller widgets do not react to touch, use the settings ther
 The same limiter as in [EdgeTX](#korspm-motor-limiter-for-electric-gliders), including its use,
 rules, tests and logs. Here it is a Lua *source* used in the mix of the motor channel.
 
-> **First version, tested on a FrSky X20 only on the ground, not yet in flight.** Make the first tests
+> **First version, tested on a FrSky X20 and X20R only on the ground, not yet in flight.** Make the first tests
 > **without the propeller**, see the [test](#test-without-the-propeller).
 
 | Motor running | Glide |
@@ -729,7 +729,8 @@ rules, tests and logs. Here it is a Lua *source* used in the mix of the motor ch
 4. Check in the channel monitor that the motor channel is at -100 % when locked and +100 % at full throttle.
 5. Optionally add the `KORSPM` widget to a screen. The limiter works without it.
 
-**Creating the mix by a button (optional).** Entering the two mixes by hand is the recommended way.
+**Creating the mix by a button (optional, Ethos 26.1 or newer).** Entering the two mixes by hand is the recommended way
+and the only one on older Ethos versions, which do not let scripts create mixes.
 The settings of KORSPM in *Model → Lua* also have the button *Motor mix (optional)*. Turn the model
 off, choose *Motor off position*, turn the motor switch off and press *Create*. Ethos does not let a
 script change the weight or operation of a mix, choose its channel or delete other mixes, therefore:

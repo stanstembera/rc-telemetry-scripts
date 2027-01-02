@@ -62,6 +62,8 @@ local czech = {
 	["Choose the motor off position."] = "Zvol polohu, ve které je motor vypnutý.",
 	["Turn the motor switch off."] = "Vypni přepínač motoru.",
 	["The mix could not be created."] = "Mix se nepodařilo vytvořit.",
+	["This needs Ethos 26.1 or newer. Update the radio or create both motor mixes by hand as described in the guide."] =
+		"Tlačítko potřebuje Ethos 26.1 nebo novější. Aktualizuj vysílač, nebo založ oba mixy motoru ručně podle návodu.",
 	["The mix has already been created."] = "Mix už je vytvořený.",
 	["The mix \"Motor\" will be created on the first free channel from CH5 up."] =
 		"Na prvním volném kanálu od CH5 vznikne mix \"Motor\".",
@@ -450,6 +452,9 @@ local function createMix()
 end
 
 local function askMix()
+	if not model.createMix then					-- older Ethos
+		return message("This needs Ethos 26.1 or newer. Update the radio or create both motor mixes by hand as described in the guide.")
+	end
 	if created then return message("The mix has already been created.") end
 	if not offPosition or offPosition:category() == CATEGORY_NONE or offPosition:category() == CATEGORY_ALWAYS_ON then
 		return message("Choose the motor off position.")
@@ -461,12 +466,18 @@ local function askMix()
 	})
 end
 
+local function chosen(source)				-- an empty field may be a source of the category "none", not nil
+	if source and source.category and source:category() == CATEGORY_NONE then return nil end
+	return source
+end
+
 local function configure(source)
 	local function field(label, add)
 		return add(form.addLine(tr(label)))
 	end
 	local function get(key) return function() return options[key] end end
 	local function set(key) return function(value) options[key] = value end end
+	local function pick(key) return function(value) options[key] = chosen(value) end end
 	local function number(label, key, low, high, suffix, decimals)
 		field(label, function(line)
 			local edit = form.addNumberField(line, nil, low, high, get(key), set(key))
@@ -475,15 +486,15 @@ local function configure(source)
 		end)
 	end
 
-	field("Motor", function(line) form.addSourceField(line, nil, get("motor"), set("motor")) end)
-	field("Reset switch", function(line) form.addSwitchField(line, nil, get("reset"), set("reset")) end)
+	field("Motor", function(line) form.addSourceField(line, nil, get("motor"), pick("motor")) end)
+	field("Reset switch", function(line) form.addSwitchField(line, nil, get("reset"), pick("reset")) end)
 	number("Time limit", "time", 1, 600, " s")
 	number("Altitude limit (0 = off)", "height", 0, 1000, " m")
 	number("Telemetry delay", "lead", 0, 30, " s", 1)
-	field("Altitude sensor", function(line) form.addSensorField(line, nil, get("altitude"), set("altitude")) end)
+	field("Altitude sensor", function(line) form.addSensorField(line, nil, get("altitude"), pick("altitude")) end)
 	field("Save CSV log", function(line) form.addBooleanField(line, nil, get("saveLog"), set("saveLog")) end)
 	field("Sounds", function(line) form.addBooleanField(line, nil, get("sound"), set("sound")) end)
-	field("Demo switch", function(line) form.addSwitchField(line, nil, get("demo"), set("demo")) end)
+	field("Demo switch", function(line) form.addSwitchField(line, nil, get("demo"), pick("demo")) end)
 
 	offPosition, created = nil, false
 	field("Motor off position", function(line)
@@ -497,15 +508,15 @@ end
 --	Always the same order, add new options at the end
 local function read(source)
 	defaults()
-	options.motor = storage.read("motor")
-	options.reset = storage.read("reset")
+	options.motor = chosen(storage.read("motor"))
+	options.reset = chosen(storage.read("reset"))
 	options.time = storage.read("time") or options.time
 	options.height = storage.read("height") or options.height
 	options.lead = storage.read("lead") or options.lead
-	options.altitude = storage.read("altitude")
+	options.altitude = chosen(storage.read("altitude"))
 	options.saveLog = storage.read("saveLog") ~= false
 	options.sound = storage.read("sound") ~= false
-	options.demo = storage.read("demo")
+	options.demo = chosen(storage.read("demo"))
 end
 
 local function write(source)
